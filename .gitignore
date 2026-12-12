@@ -14,8 +14,15 @@
 !/Plugins/**
 !/SourceFiles/**
 
-# Keep procedural-map architecture and agent handoff documentation.
-!/ProceduralMap/**/*.md
+# Plugin descriptor, readme, helper scripts, icons and the documentation site.
+# Docs/.gitignore keeps node_modules, build output and the Docusaurus cache out.
+!/MapForge.uplugin
+!/README.md
+!/LICENSE*
+!/Resources/**
+!/Scripts/**
+!/Docs/**
+!/.github/**
 
 # Only allow .uasset and .umap files from /Content dir.
 # They're tracked by git-lfs, don't forget to track other
@@ -60,16 +67,9 @@ Content/__ExternalObjects__/
 Plugins/*/Intermediate/
 Plugins/*/Binaries/
 
-ue-mcp.local.yml
-ue-mcp.yml
-
-GEMINI.md
-PLAN.md
-
-Plugins/UE_MCP_Bridge/
-Plugins/UE_MCP_Studio/
-
-.claude/
-.gemini/
 .idea/
 .vs/
+
+# Python bytecode from the editor scripts.
+__pycache__/
+*.pyc

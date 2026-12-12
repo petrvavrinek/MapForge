@@ -1,0 +1,227 @@
+/* MapForge docs theme: forge orange on slate. */
+:root {
+  --ifm-color-primary: #c2410c;
+  --ifm-color-primary-dark: #af3a0b;
+  --ifm-color-primary-darker: #a5370a;
+  --ifm-color-primary-darkest: #882d08;
+  --ifm-color-primary-light: #d5470d;
+  --ifm-color-primary-lighter: #df4a0e;
+  --ifm-color-primary-lightest: #f05f24;
+  --ifm-code-font-size: 92%;
+  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.1);
+}
+
+[data-theme='dark'] {
+  --ifm-color-primary: #fb923c;
+  --ifm-color-primary-dark: #fa7d1a;
+  --ifm-color-primary-darker: #fa730a;
+  --ifm-color-primary-darkest: #d25e04;
+  --ifm-color-primary-light: #fca75e;
+  --ifm-color-primary-lighter: #fcb16e;
+  --ifm-color-primary-lightest: #fdcfa4;
+  --ifm-background-color: #14161a;
+  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.3);
+}
+
+/* Screenshots: framed, never wider than the column. */
+.markdown img {
+  border-radius: 6px;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  max-width: 100%;
+}
+
+.markdown table {
+  display: table;
+  width: 100%;
+}
+
+/*
+ * Mermaid diagrams.
+ * Mermaid writes its own id-scoped stylesheet into every SVG, so these rules use !important to win over it.
+ * Colours come from the variables below, which switch with the site's light and dark mode.
+ * Leave font size and weight alone on labels: Mermaid sizes boxes from its own text metrics, and larger text overflows them.
+ */
+:root {
+  --mf-diagram-bg: #fbf8f6;
+  --mf-diagram-border: #eadfd8;
+  --mf-node-fill: #ffffff;
+  --mf-node-stroke: #e3a37f;
+  --mf-node-text: #2b2420;
+  --mf-accent-fill: #fff1e8;
+  --mf-accent-stroke: var(--ifm-color-primary);
+  --mf-edge: #9a8f89;
+  --mf-cluster-fill: rgba(194, 65, 12, 0.04);
+  --mf-cluster-stroke: #e8c7b3;
+  --mf-label-bg: var(--mf-diagram-bg);
+  --mf-shadow: drop-shadow(0 1px 2px rgba(60, 30, 10, 0.12));
+}
+
+[data-theme='dark'] {
+  --mf-diagram-bg: #1b1e23;
+  --mf-diagram-border: #2c3038;
+  --mf-node-fill: #23272e;
+  --mf-node-stroke: #6b4a37;
+  --mf-node-text: #e8e3df;
+  --mf-accent-fill: #3a2417;
+  --mf-accent-stroke: var(--ifm-color-primary);
+  --mf-edge: #7d838d;
+  --mf-cluster-fill: rgba(251, 146, 60, 0.05);
+  --mf-cluster-stroke: #4a3a30;
+  --mf-label-bg: var(--mf-diagram-bg);
+  --mf-shadow: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45));
+}
+
+.docusaurus-mermaid-container {
+  display: flex;
+  justify-content: center;
+  margin: 0 0 var(--ifm-leading);
+  padding: 1.25rem 1rem;
+  overflow-x: auto;
+  background: var(--mf-diagram-bg);
+  border: 1px solid var(--mf-diagram-border);
+  border-radius: 10px;
+}
+
+.docusaurus-mermaid-container svg {
+  height: auto;
+}
+
+/* Flowchart nodes. */
+.docusaurus-mermaid-container .node rect,
+.docusaurus-mermaid-container .node polygon,
+.docusaurus-mermaid-container .node circle,
+.docusaurus-mermaid-container .node ellipse,
+.docusaurus-mermaid-container .node path {
+  fill: var(--mf-node-fill) !important;
+  stroke: var(--mf-node-stroke) !important;
+  stroke-width: 1.5px !important;
+  filter: var(--mf-shadow);
+}
+
+.docusaurus-mermaid-container .node rect {
+  rx: 8px;
+  ry: 8px;
+}
+
+.docusaurus-mermaid-container .node .nodeLabel,
+.docusaurus-mermaid-container .node .label,
+.docusaurus-mermaid-container .node text {
+  color: var(--mf-node-text) !important;
+  fill: var(--mf-node-text) !important;
+}
+
+/* Stadium nodes (inputs such as the seed) and decisions stand out in the accent colour. */
+.docusaurus-mermaid-container .node:has(rect[rx]:not([rx='0'])) rect,
+.docusaurus-mermaid-container .node polygon {
+  fill: var(--mf-accent-fill) !important;
+  stroke: var(--mf-accent-stroke) !important;
+}
+
+/* Edges and arrowheads. */
+.docusaurus-mermaid-container .flowchart-link,
+.docusaurus-mermaid-container .edgePath .path {
+  stroke: var(--mf-edge) !important;
+  stroke-width: 1.6px !important;
+}
+
+.docusaurus-mermaid-container marker path,
+.docusaurus-mermaid-container .arrowheadPath,
+.docusaurus-mermaid-container .marker {
+  fill: var(--mf-edge) !important;
+  stroke: var(--mf-edge) !important;
+}
+
+.docusaurus-mermaid-container .edgeLabel,
+.docusaurus-mermaid-container .edgeLabel p,
+.docusaurus-mermaid-container .edgeLabel rect,
+.docusaurus-mermaid-container .labelBkg {
+  background-color: var(--mf-label-bg) !important;
+  fill: var(--mf-label-bg) !important;
+  color: var(--mf-node-text) !important;
+}
+
+/* Subgraphs. */
+.docusaurus-mermaid-container .cluster rect {
+  fill: var(--mf-cluster-fill) !important;
+  stroke: var(--mf-cluster-stroke) !important;
+  stroke-dasharray: 5 4;
+  stroke-width: 1.2px !important;
+  rx: 10px;
+  ry: 10px;
+}
+
+.docusaurus-mermaid-container .cluster-label,
+.docusaurus-mermaid-container .cluster-label .nodeLabel,
+.docusaurus-mermaid-container .cluster text {
+  color: var(--ifm-color-primary) !important;
+  fill: var(--ifm-color-primary) !important;
+}
+
+/* Sequence diagrams. */
+.docusaurus-mermaid-container rect.actor {
+  fill: var(--mf-accent-fill) !important;
+  stroke: var(--mf-accent-stroke) !important;
+  stroke-width: 1.5px !important;
+  rx: 6px;
+  ry: 6px;
+}
+
+.docusaurus-mermaid-container text.actor,
+.docusaurus-mermaid-container text.actor > tspan {
+  fill: var(--mf-node-text) !important;
+}
+
+.docusaurus-mermaid-container .actor-line {
+  stroke: var(--mf-diagram-border) !important;
+  stroke-dasharray: 4 4;
+}
+
+.docusaurus-mermaid-container .messageLine0,
+.docusaurus-mermaid-container .messageLine1 {
+  stroke: var(--mf-edge) !important;
+  stroke-width: 1.5px !important;
+}
+
+.docusaurus-mermaid-container .messageText {
+  fill: var(--mf-node-text) !important;
+  stroke: none !important;
+}
+
+.docusaurus-mermaid-container #arrowhead path,
+.docusaurus-mermaid-container #crosshead path {
+  fill: var(--mf-edge) !important;
+  stroke: var(--mf-edge) !important;
+}
+
+.docusaurus-mermaid-container .note {
+  fill: var(--mf-node-fill) !important;
+  stroke: var(--mf-node-stroke) !important;
+}
+
+.docusaurus-mermaid-container .noteText,
+.docusaurus-mermaid-container .noteText > tspan,
+.docusaurus-mermaid-container .loopText,
+.docusaurus-mermaid-container .loopText > tspan {
+  fill: var(--mf-node-text) !important;
+}
+
+.docusaurus-mermaid-container .labelBox {
+  fill: var(--mf-accent-fill) !important;
+  stroke: var(--mf-accent-stroke) !important;
+}
+
+.docusaurus-mermaid-container .labelText,
+.docusaurus-mermaid-container .labelText > tspan {
+  fill: var(--mf-node-text) !important;
+}
+
+.docusaurus-mermaid-container .loopLine {
+  stroke: var(--mf-node-stroke) !important;
+}
+
+.docusaurus-mermaid-container .activation0,
+.docusaurus-mermaid-container .activation1,
+.docusaurus-mermaid-container .activation2 {
+  fill: var(--mf-accent-fill) !important;
+  stroke: var(--mf-accent-stroke) !important;
+}
