@@ -1,0 +1,678 @@
+#include "World/MapForgeWorldAsset.h"
+
+#include "Graph/MapForgeNode.h"
+#include "Hash/CityHash.h"
+#include "MapForgeMapType.h"
+#include "Math/RandomStream.h"
+#include "Misc/DataValidation.h"
+#include "World/MapForgeLinkConditions.h"
+
+#define LOCTEXT_NAMESPACE "MapForgeWorldAsset"
+
+namespace UE::MapForge
+{
+	namespace WorldPrivate
+	{
+		/** FNames compare case-insensitively, so hash the lower-case UTF-8 text (independent of FName indices). */
+		uint64 HashName(FName Name)
+		{
+			const FTCHARToUTF8 Utf8(*Name.ToString().ToLower());
+			return CityHash64(Utf8.Get(), Utf8.Length());
+		}
+
+		int32 ToSeed(uint64 Hash)
+		{
+			return int32(uint32(Hash ^ (Hash >> 32)) & 0x7fffffffu);
+		}
+	}
+
+	int32 MakeInstanceSeed(int32 WorldSeed, FName WorldNodeId)
+	{
+		const uint64 Hash = CityHash128to64(Uint128_64(uint64(uint32(WorldSeed)), WorldPrivate::HashName(WorldNodeId)));
+		return WorldPrivate::ToSeed(Hash);
+	}
+
+	int32 MakeSideAreaSeed(int32 WorldSeed, FName ParentNodeId, int32 SideIndex)
+	{
+		const uint64 Inner = CityHash128to64(Uint128_64(uint64(uint32(WorldSeed)), WorldPrivate::HashName(ParentNodeId)));
+		return WorldPrivate::ToSeed(CityHash128to64(Uint128_64(Inner, 0x5eed0000ull + uint64(uint32(SideIndex)))));
+	}
+
+	FName MakeSlotPortalKey(FName SlotKey, int32 Index, int32 Count)
+	{
+		return Count > 1 ? FName(*FString::Printf(TEXT("%s%d"), *SlotKey.ToString(), Index)) : SlotKey;
+	}
+
+	FName MakeSidePortalKey(const UMapForgeMapType* ParentMapType, FName SlotKey, int32 Index, int32 Count)
+	{
+		if (ParentMapType)
+		{
+			TArray<FMapForgePortalSlotInfo> Slots;
+			ParentMapType->GetPortalSlots(Slots);
+			if (const FMapForgePortalSlotInfo* Slot = Slots.FindByPredicate([SlotKey](const FMapForgePortalSlotInfo& S) { return S.Key == SlotKey; }))
+			{
+				return Slot->GetPortalKey(Index, Count);
+			}
+		}
+		return MakeSlotPortalKey(SlotKey, Index, Count);
+	}
+}
+
+const FMapForgeRolledNode* FMapForgeRolledWorld::FindNode(FName Id) const
+{
+	return Nodes.FindByPredicate([Id](const FMapForgeRolledNode& N) { return N.Id == Id; });
+}
+
+const FMapForgeRolledLink* FMapForgeRolledWorld::FindLink(FName FromNode, FName FromPortal) const
+{
+	return Links.FindByPredicate([&](const FMapForgeRolledLink& L) { return L.FromNode == FromNode && L.FromPortal == FromPortal; });
+}
+
+FString FMapForgeRolledWorld::ToString() const
+{
+	TStringBuilder<1024> S;
+	S.Appendf(TEXT("World seed %d: %d nodes, %d links\n"), WorldSeed, Nodes.Num(), Links.Num());
+	for (const FMapForgeRolledNode& N : Nodes)
+	{
+		S.Appendf(TEXT("  node %s  map %s  seed %d"), *N.Id.ToString(), *GetNameSafe(N.MapType), N.Seed);
+		if (N.IsSideArea())
+		{
+			S.Appendf(TEXT("  (side %d of %s)"), N.SideIndex, *N.Parent.ToString());
+		}
+		for (const FMapForgeParameter& P : N.ParameterOverrides)
+		{
+			S.Appendf(TEXT("  %s=%g"), *P.Name.ToString(), P.Value);
+		}
+		S.Append(TEXT("\n"));
+	}
+	for (const FMapForgeRolledLink& L : Links)
+	{
+		S.Appendf(TEXT("  link %s.%s -> %s.%s  policy %d  conditions %d\n"), *L.FromNode.ToString(), *L.FromPortal.ToString(),
+			*L.ToNode.ToString(), *L.ToPortal.ToString(), int32(L.Policy), L.Conditions.Num());
+	}
+	return S.ToString();
+}
+
+FName UMapForgeWorldAsset::GetStartNode() const
+{
+	if (!StartNode.IsNone())
+	{
+		return StartNode;
+	}
+	return Nodes.IsEmpty() ? NAME_None : Nodes[0].Id;
+}
+
+const FMapForgeWorldNode* UMapForgeWorldAsset::FindNode(FName Id) const
+{
+	return Nodes.FindByPredicate([Id](const FMapForgeWorldNode& N) { return N.Id == Id; });
+}
+
+FMapForgeRolledWorld UMapForgeWorldAsset::Roll(int32 WorldSeed) const
+{
+	using namespace UE::MapForge;
+
+	FMapForgeRolledWorld World;
+	World.WorldSeed = WorldSeed;
+
+	TArray<FMapForgeRolledNode> SideNodes;
+	for (const FMapForgeWorldNode& Node : Nodes)
+	{
+		if (Node.Id.IsNone())
+		{
+			continue;
+		}
+		FMapForgeRolledNode& Rolled = World.Nodes.AddDefaulted_GetRef();
+		Rolled.Id = Node.Id;
+		Rolled.MapType = Node.MapType;
+		Rolled.ParameterOverrides = Node.ParameterOverrides;
+		Rolled.Seed = MakeInstanceSeed(WorldSeed, Node.Id);
+	}
+
+	for (const FMapForgeWorldLink& Link : Links)
+	{
+		if (!FindNode(Link.FromNode) || !FindNode(Link.ToNode))
+		{
+			continue;
+		}
+		FMapForgeRolledLink& Forward = World.Links.AddDefaulted_GetRef();
+		Forward.FromNode = Link.FromNode;
+		Forward.FromPortal = Link.FromPortal;
+		Forward.ToNode = Link.ToNode;
+		Forward.ToPortal = Link.ToPortal;
+		Forward.Policy = Link.Policy;
+		Forward.Conditions = Link.Conditions;
+
+		FMapForgeRolledLink& Back = World.Links.AddDefaulted_GetRef();
+		Back.FromNode = Link.ToNode;
+		Back.FromPortal = Link.ToPortal;
+		Back.ToNode = Link.FromNode;
+		Back.ToPortal = Link.FromPortal;
+		Back.Policy = Link.ReturnPolicy;
+	}
+
+	// Side areas: one stream per parent node, independent of the other nodes and of asset order.
+	for (const FMapForgeSideAreaRules& Entry : SideAreas)
+	{
+		FMapForgeRolledNode* Parent = World.Nodes.FindByPredicate([&](const FMapForgeRolledNode& N) { return N.Id == Entry.Node; });
+		if (!Parent)
+		{
+			continue;
+		}
+		FRandomStream Random(MakeSideAreaSeed(WorldSeed, Entry.Node, -1));
+		int32 SideIndex = 0;
+		for (const FMapForgeSideAreaRule& Rule : Entry.Rules)
+		{
+			const int32 Lo = FMath::Clamp(Rule.MinCount, 0, 16);
+			const int32 Hi = FMath::Clamp(Rule.MaxCount, Lo, 16);
+			int32 Count = Random.RandRange(Lo, Hi);
+
+			float TotalWeight = 0.f;
+			for (const FMapForgeSideAreaChoice& Choice : Rule.Pool)
+			{
+				TotalWeight += Choice.MapType ? FMath::Max(Choice.Weight, 0.f) : 0.f;
+			}
+			if (TotalWeight <= 0.f)
+			{
+				Count = 0;
+			}
+			if (!Rule.CountParameter.IsNone())
+			{
+				Parent->ParameterOverrides.Add(FMapForgeParameter(Rule.CountParameter, double(Count)));
+			}
+
+			for (int32 I = 0; I < Count; ++I, ++SideIndex)
+			{
+				// Always one draw per side area: keeps later rules stable when a pool changes weights.
+				float Pick = Random.FRand() * TotalWeight;
+				const FMapForgeSideAreaChoice* Chosen = nullptr;
+				for (const FMapForgeSideAreaChoice& Choice : Rule.Pool)
+				{
+					const float W = Choice.MapType ? FMath::Max(Choice.Weight, 0.f) : 0.f;
+					if (W <= 0.f)
+					{
+						continue;
+					}
+					Chosen = &Choice;
+					if (Pick < W)
+					{
+						break;
+					}
+					Pick -= W;
+				}
+				check(Chosen);
+
+				FMapForgeRolledNode& Side = SideNodes.AddDefaulted_GetRef();
+				const FString ChoiceName = Chosen->Name.IsNone() ? GetNameSafe(Chosen->MapType) : Chosen->Name.ToString();
+				Side.Id = FName(*FString::Printf(TEXT("%s.%s%d"), *Entry.Node.ToString(), *ChoiceName, SideIndex));
+				Side.MapType = Chosen->MapType;
+				Side.ParameterOverrides = Chosen->ParameterOverrides;
+				Side.Seed = MakeSideAreaSeed(WorldSeed, Entry.Node, SideIndex);
+				Side.Parent = Entry.Node;
+				Side.SideIndex = SideIndex;
+
+				const FName ParentPortal = MakeSidePortalKey(Parent->MapType, Rule.PortalSlot, I, Count);
+				FMapForgeRolledLink& Down = World.Links.AddDefaulted_GetRef();
+				Down.FromNode = Entry.Node;
+				Down.FromPortal = ParentPortal;
+				Down.ToNode = Side.Id;
+				Down.ToPortal = Rule.ArrivalPortal;
+				Down.Policy = Rule.Policy;
+
+				FMapForgeRolledLink& Up = World.Links.AddDefaulted_GetRef();
+				Up.FromNode = Side.Id;
+				Up.FromPortal = Rule.ArrivalPortal;
+				Up.ToNode = Entry.Node;
+				Up.ToPortal = ParentPortal;
+				Up.Policy = EMapForgeTravelPolicy::Solo;
+			}
+		}
+	}
+
+	SideNodes.StableSort([](const FMapForgeRolledNode& A, const FMapForgeRolledNode& B) { return A.Id.LexicalLess(B.Id); });
+	World.Nodes.Append(MoveTemp(SideNodes));
+	World.Links.StableSort([](const FMapForgeRolledLink& A, const FMapForgeRolledLink& B)
+	{
+		if (A.FromNode != B.FromNode)
+		{
+			return A.FromNode.LexicalLess(B.FromNode);
+		}
+		return A.FromPortal.LexicalLess(B.FromPortal);
+	});
+	return World;
+}
+
+void UMapForgeWorldAsset::Validate(TArray<FString>& OutErrors, TArray<FString>& OutWarnings) const
+{
+	TArray<FMapForgeWorldIssue> Issues;
+	Validate(Issues);
+	for (const FMapForgeWorldIssue& Issue : Issues)
+	{
+		(Issue.Severity == EMapForgeSeverity::Error ? OutErrors : OutWarnings).Add(Issue.Message);
+	}
+}
+
+void UMapForgeWorldAsset::Validate(TArray<FMapForgeWorldIssue>& OutIssues) const
+{
+	auto Add = [&OutIssues](EMapForgeSeverity Severity, FName Node, FName Portal, FString Message)
+	{
+		OutIssues.Add({ Severity, Node, Portal, MoveTemp(Message) });
+	};
+	auto JoinKeys = [](const TArray<FName>& Keys)
+	{
+		FString Out;
+		for (const FName Key : Keys)
+		{
+			Out += (Out.IsEmpty() ? TEXT("") : TEXT(", ")) + Key.ToString();
+		}
+		return Out.IsEmpty() ? FString(TEXT("none")) : Out;
+	};
+
+	TSet<FName> Ids;
+	for (int32 I = 0; I < Nodes.Num(); ++I)
+	{
+		const FMapForgeWorldNode& Node = Nodes[I];
+		if (Node.Id.IsNone())
+		{
+			Add(EMapForgeSeverity::Error, NAME_None, NAME_None, FString::Printf(TEXT("Node %d has no id."), I));
+			continue;
+		}
+		if (Ids.Contains(Node.Id))
+		{
+			Add(EMapForgeSeverity::Error, Node.Id, NAME_None, FString::Printf(TEXT("Duplicate node id '%s'."), *Node.Id.ToString()));
+		}
+		Ids.Add(Node.Id);
+		if (!Node.MapType)
+		{
+			Add(EMapForgeSeverity::Error, Node.Id, NAME_None, FString::Printf(TEXT("Node '%s' has no Map Type."), *Node.Id.ToString()));
+		}
+		else if (!Node.MapType->Graph)
+		{
+			// A warning: networks can be laid out before their Map Types are; generating the map fails and says so.
+			Add(EMapForgeSeverity::Warning, Node.Id, NAME_None, FString::Printf(TEXT("Node '%s': Map Type %s has no Graph (the map cannot be generated)."), *Node.Id.ToString(),
+				*Node.MapType->GetName()));
+		}
+	}
+	if (!StartNode.IsNone() && !Ids.Contains(StartNode))
+	{
+		Add(EMapForgeSeverity::Error, NAME_None, NAME_None, FString::Printf(TEXT("Start node '%s' does not exist."), *StartNode.ToString()));
+	}
+
+	// Portal keys each node's layout has (None entry = its Map Type declares no slots, so keys cannot be checked).
+	TMap<FName, TArray<FName>> NodeKeys;
+	for (const FMapForgeWorldNode& Node : Nodes)
+	{
+		if (!Node.Id.IsNone() && Node.MapType && Node.MapType->Graph && !NodeKeys.Contains(Node.Id))
+		{
+			TArray<FMapForgePortalSlotInfo> Slots;
+			Node.MapType->GetPortalSlots(Slots);
+			if (Slots.IsEmpty())
+			{
+				Add(EMapForgeSeverity::Warning, Node.Id, NAME_None, FString::Printf(TEXT("Node '%s': no node of Map Type %s declares portal slots, so its portal keys cannot be checked."),
+					*Node.Id.ToString(), *Node.MapType->GetName()));
+				continue;
+			}
+			Node.MapType->GetPortalKeys(Node.ParameterOverrides, NodeKeys.Add(Node.Id));
+		}
+	}
+
+	TSet<TPair<FName, FName>> UsedSlots;
+	auto UseSlot = [&](FName Node, FName Portal)
+	{
+		if (Portal.IsNone())
+		{
+			Add(EMapForgeSeverity::Error, Node, NAME_None, FString::Printf(TEXT("A link of node '%s' has no portal key."), *Node.ToString()));
+			return;
+		}
+		bool bAlready = false;
+		UsedSlots.Add(TPair<FName, FName>(Node, Portal), &bAlready);
+		if (bAlready)
+		{
+			Add(EMapForgeSeverity::Error, Node, Portal, FString::Printf(TEXT("Portal '%s.%s' is linked more than once."), *Node.ToString(), *Portal.ToString()));
+		}
+		else if (const TArray<FName>* Keys = NodeKeys.Find(Node); Keys && !Keys->Contains(Portal))
+		{
+			Add(EMapForgeSeverity::Error, Node, Portal, FString::Printf(TEXT("Portal '%s.%s': Map Type %s places no portal '%s' (it places: %s)."), *Node.ToString(),
+				*Portal.ToString(), *GetNameSafe(FindNode(Node) ? FindNode(Node)->MapType.Get() : nullptr), *Portal.ToString(), *JoinKeys(*Keys)));
+		}
+	};
+	for (const FMapForgeWorldLink& Link : Links)
+	{
+		for (const FName Node : { Link.FromNode, Link.ToNode })
+		{
+			if (!Ids.Contains(Node))
+			{
+				Add(EMapForgeSeverity::Error, Ids.Contains(Link.FromNode) ? Link.FromNode : NAME_None, NAME_None, FString::Printf(TEXT("Link %s.%s <-> %s.%s refers to unknown node '%s'."),
+					*Link.FromNode.ToString(), *Link.FromPortal.ToString(), *Link.ToNode.ToString(), *Link.ToPortal.ToString(), *Node.ToString()));
+			}
+		}
+		UseSlot(Link.FromNode, Link.FromPortal);
+		UseSlot(Link.ToNode, Link.ToPortal);
+		for (const FInstancedStruct& Condition : Link.Conditions)
+		{
+			if (!Condition.GetPtr<FMapForgeLinkCondition>())
+			{
+				Add(EMapForgeSeverity::Warning, Link.FromNode, Link.FromPortal, FString::Printf(TEXT("Link %s.%s has an empty condition."), *Link.FromNode.ToString(), *Link.FromPortal.ToString()));
+			}
+		}
+	}
+
+	// Slots side-area rules own, per node (their keys depend on the rolled count).
+	TMap<FName, TSet<FName>> SideSlots;
+	TSet<FName> SeenRuleNodes;
+	for (const FMapForgeSideAreaRules& Entry : SideAreas)
+	{
+		if (!Ids.Contains(Entry.Node))
+		{
+			Add(EMapForgeSeverity::Error, NAME_None, NAME_None, FString::Printf(TEXT("Side areas refer to unknown node '%s'."), *Entry.Node.ToString()));
+			continue;
+		}
+		bool bAlready = false;
+		SeenRuleNodes.Add(Entry.Node, &bAlready);
+		if (bAlready)
+		{
+			Add(EMapForgeSeverity::Warning, Entry.Node, NAME_None, FString::Printf(TEXT("Node '%s' has more than one side-area entry; they roll as one list."), *Entry.Node.ToString()));
+		}
+		const FMapForgeWorldNode* Parent = FindNode(Entry.Node);
+		TArray<FMapForgePortalSlotInfo> ParentSlots;
+		if (Parent && Parent->MapType)
+		{
+			Parent->MapType->GetPortalSlots(ParentSlots);
+		}
+		TSet<FName>& Owned = SideSlots.FindOrAdd(Entry.Node);
+		for (const FMapForgeSideAreaRule& Rule : Entry.Rules)
+		{
+			const FString Where = FString::Printf(TEXT("Side areas of '%s' slot '%s'"), *Entry.Node.ToString(), *Rule.PortalSlot.ToString());
+			if (Rule.PortalSlot.IsNone())
+			{
+				Add(EMapForgeSeverity::Error, Entry.Node, NAME_None, FString::Printf(TEXT("Side areas of '%s': a rule has no Portal Slot."), *Entry.Node.ToString()));
+				continue;
+			}
+			bool bSlotTaken = false;
+			Owned.Add(Rule.PortalSlot, &bSlotTaken);
+			if (bSlotTaken)
+			{
+				Add(EMapForgeSeverity::Error, Entry.Node, Rule.PortalSlot, Where + TEXT(": two rules use the same slot."));
+			}
+			if (Rule.MaxCount < Rule.MinCount)
+			{
+				Add(EMapForgeSeverity::Warning, Entry.Node, Rule.PortalSlot, Where + TEXT(": Max Count < Min Count."));
+			}
+			if (!Rule.Pool.ContainsByPredicate([](const FMapForgeSideAreaChoice& C) { return C.MapType && C.Weight > 0.f; }))
+			{
+				Add(EMapForgeSeverity::Warning, Entry.Node, Rule.PortalSlot, Where + TEXT(" have an empty pool (never rolled)."));
+			}
+			if (Rule.ArrivalPortal.IsNone())
+			{
+				Add(EMapForgeSeverity::Error, Entry.Node, Rule.PortalSlot, Where + TEXT(" have no Arrival Portal."));
+			}
+			for (const FMapForgeSideAreaChoice& Choice : Rule.Pool)
+			{
+				if (!Choice.MapType)
+				{
+					Add(EMapForgeSeverity::Warning, Entry.Node, Rule.PortalSlot, FString::Printf(TEXT("%s: pool entry '%s' has no Map Type (never rolled)."), *Where, *Choice.Name.ToString()));
+					continue;
+				}
+				TArray<FMapForgePortalSlotInfo> ChoiceSlots;
+				Choice.MapType->GetPortalSlots(ChoiceSlots);
+				TArray<FName> ChoiceKeys;
+				Choice.MapType->GetPortalKeys(Choice.ParameterOverrides, ChoiceKeys);
+				if (!ChoiceSlots.IsEmpty() && !Rule.ArrivalPortal.IsNone() && !ChoiceKeys.Contains(Rule.ArrivalPortal))
+				{
+					Add(EMapForgeSeverity::Error, Entry.Node, Rule.PortalSlot, FString::Printf(TEXT("%s: pool entry '%s' (Map Type %s) places no arrival portal '%s' (it places: %s)."),
+						*Where, *Choice.Name.ToString(), *Choice.MapType->GetName(), *Rule.ArrivalPortal.ToString(), *JoinKeys(ChoiceKeys)));
+				}
+			}
+			if (!ParentSlots.IsEmpty())
+			{
+				const FMapForgePortalSlotInfo* Slot = ParentSlots.FindByPredicate([&](const FMapForgePortalSlotInfo& S) { return S.Key == Rule.PortalSlot; });
+				if (!Slot)
+				{
+					TArray<FName> SlotKeys;
+					for (const FMapForgePortalSlotInfo& S : ParentSlots)
+					{
+						SlotKeys.AddUnique(S.Key);
+					}
+					Add(EMapForgeSeverity::Error, Entry.Node, Rule.PortalSlot, FString::Printf(TEXT("%s: Map Type %s has no such portal slot (slots: %s)."), *Where,
+						*GetNameSafe(Parent->MapType), *JoinKeys(SlotKeys)));
+				}
+				else if (Slot->CountParameter.IsNone())
+				{
+					Add(EMapForgeSeverity::Error, Entry.Node, Rule.PortalSlot, FString::Printf(TEXT("%s: the slot (%s) has no count parameter, so the layout ignores the rolled count."),
+						*Where, *Slot->SourceNodeTitle));
+				}
+				else if (Slot->CountParameter != Rule.CountParameter)
+				{
+					Add(EMapForgeSeverity::Error, Entry.Node, Rule.PortalSlot, FString::Printf(TEXT("%s: Count Parameter is '%s' but the slot's count comes from '%s'."),
+						*Where, *Rule.CountParameter.ToString(), *Slot->CountParameter.ToString()));
+				}
+			}
+			else if (Rule.CountParameter.IsNone())
+			{
+				Add(EMapForgeSeverity::Warning, Entry.Node, Rule.PortalSlot, Where + TEXT(" have no Count Parameter: the layout may not place the portals."));
+			}
+			// Authored links on keys side areas also use.
+			for (int32 I = 0; I < FMath::Max(Rule.MaxCount, 0); ++I)
+			{
+				for (const FName Key : { UE::MapForge::MakeSlotPortalKey(Rule.PortalSlot, I, 1), UE::MapForge::MakeSlotPortalKey(Rule.PortalSlot, I, 2) })
+				{
+					if (UsedSlots.Contains(TPair<FName, FName>(Entry.Node, Key)))
+					{
+						Add(EMapForgeSeverity::Error, Entry.Node, Key, FString::Printf(TEXT("Portal '%s.%s' is used by an authored link and by side areas."), *Entry.Node.ToString(), *Key.ToString()));
+					}
+				}
+			}
+		}
+	}
+
+	// Portals of the layout nobody links (players would find a dead portal).
+	TArray<FMapForgePortalSlotInfo> Slots;
+	for (const FMapForgeWorldNode& Node : Nodes)
+	{
+		const TArray<FName>* Keys = NodeKeys.Find(Node.Id);
+		if (!Keys)
+		{
+			continue;
+		}
+		Slots.Reset();
+		Node.MapType->GetPortalSlots(Slots);
+		const TSet<FName>* Owned = SideSlots.Find(Node.Id);
+		for (const FName Key : *Keys)
+		{
+			if (UsedSlots.Contains(TPair<FName, FName>(Node.Id, Key)))
+			{
+				continue;
+			}
+			// Keys of slots side-area rules fill are linked when the world is rolled.
+			const bool bSideSlot = Owned && Slots.ContainsByPredicate([&](const FMapForgePortalSlotInfo& S)
+			{
+				if (!Owned->Contains(S.Key))
+				{
+					return false;
+				}
+				for (int32 I = 0; I < 16; ++I)
+				{
+					if (S.GetPortalKey(I, 1) == Key || S.GetPortalKey(I, 2) == Key)
+					{
+						return true;
+					}
+				}
+				return false;
+			});
+			if (!bSideSlot)
+			{
+				Add(EMapForgeSeverity::Warning, Node.Id, Key, FString::Printf(TEXT("Portal '%s.%s' is not linked: it leads nowhere."), *Node.Id.ToString(), *Key.ToString()));
+			}
+		}
+	}
+
+	// Reachability from the start node over authored links.
+	const FName Start = GetStartNode();
+	if (!Start.IsNone() && Ids.Contains(Start))
+	{
+		TSet<FName> Reached = { Start };
+		TArray<FName> Open = { Start };
+		while (!Open.IsEmpty())
+		{
+			const FName Current = Open.Pop();
+			for (const FMapForgeWorldLink& Link : Links)
+			{
+				const FName Other = Link.FromNode == Current ? Link.ToNode : (Link.ToNode == Current ? Link.FromNode : NAME_None);
+				if (!Other.IsNone() && !Reached.Contains(Other))
+				{
+					Reached.Add(Other);
+					Open.Add(Other);
+				}
+			}
+		}
+		for (const FMapForgeWorldNode& Node : Nodes)
+		{
+			if (!Node.Id.IsNone() && !Reached.Contains(Node.Id))
+			{
+				Add(EMapForgeSeverity::Warning, Node.Id, NAME_None, FString::Printf(TEXT("Node '%s' is unreachable from the start node '%s'."), *Node.Id.ToString(), *Start.ToString()));
+			}
+		}
+	}
+}
+
+FMapForgeSideAreaRules* UMapForgeWorldAsset::FindSideAreaRules(FName Node)
+{
+	return SideAreas.FindByPredicate([Node](const FMapForgeSideAreaRules& R) { return R.Node == Node; });
+}
+
+const FMapForgeSideAreaRules* UMapForgeWorldAsset::FindSideAreaRules(FName Node) const
+{
+	return SideAreas.FindByPredicate([Node](const FMapForgeSideAreaRules& R) { return R.Node == Node; });
+}
+
+FName UMapForgeWorldAsset::MakeUniqueNodeId(FName Base) const
+{
+	if (Base.IsNone())
+	{
+		Base = TEXT("Map");
+	}
+	if (!FindNode(Base))
+	{
+		return Base;
+	}
+	for (int32 Suffix = 2;; ++Suffix)
+	{
+		const FName Candidate(*FString::Printf(TEXT("%s%d"), *Base.ToString(), Suffix));
+		if (!FindNode(Candidate))
+		{
+			return Candidate;
+		}
+	}
+}
+
+int32 UMapForgeWorldAsset::AddNode(FName Id, UMapForgeMapType* MapType, const FVector2D& EditorPosition)
+{
+	FMapForgeWorldNode Node;
+	Node.Id = MakeUniqueNodeId(Id);
+	Node.MapType = MapType;
+	Node.EditorPosition = EditorPosition;
+	return Nodes.Add(MoveTemp(Node));
+}
+
+bool UMapForgeWorldAsset::RemoveNode(FName Id)
+{
+	const int32 Removed = Nodes.RemoveAll([Id](const FMapForgeWorldNode& N) { return N.Id == Id; });
+	if (Removed == 0)
+	{
+		return false;
+	}
+	Links.RemoveAll([Id](const FMapForgeWorldLink& L) { return L.FromNode == Id || L.ToNode == Id; });
+	SideAreas.RemoveAll([Id](const FMapForgeSideAreaRules& R) { return R.Node == Id; });
+	if (StartNode == Id)
+	{
+		StartNode = NAME_None;
+	}
+	return true;
+}
+
+bool UMapForgeWorldAsset::RenameNode(FName OldId, FName NewId)
+{
+	FMapForgeWorldNode* Node = Nodes.FindByPredicate([OldId](const FMapForgeWorldNode& N) { return N.Id == OldId; });
+	if (!Node || NewId.IsNone() || (NewId != OldId && FindNode(NewId)))
+	{
+		return false;
+	}
+	Node->Id = NewId;
+	for (FMapForgeWorldLink& Link : Links)
+	{
+		Link.FromNode = Link.FromNode == OldId ? NewId : Link.FromNode;
+		Link.ToNode = Link.ToNode == OldId ? NewId : Link.ToNode;
+	}
+	for (FMapForgeSideAreaRules& Rules : SideAreas)
+	{
+		Rules.Node = Rules.Node == OldId ? NewId : Rules.Node;
+	}
+	StartNode = StartNode == OldId ? NewId : StartNode;
+	return true;
+}
+
+int32 UMapForgeWorldAsset::ConnectPortals(FName FromNode, FName FromPortal, FName ToNode, FName ToPortal)
+{
+	if (!FindNode(FromNode) || !FindNode(ToNode) || FromPortal.IsNone() || ToPortal.IsNone() || (FromNode == ToNode && FromPortal == ToPortal))
+	{
+		return INDEX_NONE;
+	}
+	DisconnectPortal(FromNode, FromPortal);
+	DisconnectPortal(ToNode, ToPortal);
+	FMapForgeWorldLink Link;
+	Link.FromNode = FromNode;
+	Link.FromPortal = FromPortal;
+	Link.ToNode = ToNode;
+	Link.ToPortal = ToPortal;
+	return Links.Add(MoveTemp(Link));
+}
+
+int32 UMapForgeWorldAsset::DisconnectPortal(FName Node, FName Portal)
+{
+	return Links.RemoveAll([&](const FMapForgeWorldLink& L)
+	{
+		return (L.FromNode == Node && L.FromPortal == Portal) || (L.ToNode == Node && L.ToPortal == Portal);
+	});
+}
+
+void UMapForgeWorldAsset::GetNodePortalKeys(FName NodeId, TArray<FName>& OutKeys) const
+{
+	const FMapForgeWorldNode* Node = FindNode(NodeId);
+	if (!Node || !Node->MapType)
+	{
+		return;
+	}
+	Node->MapType->GetPortalKeys(Node->ParameterOverrides, OutKeys);
+	if (const FMapForgeSideAreaRules* Rules = FindSideAreaRules(NodeId))
+	{
+		// Side slots: their keys exist only once rolled; show the slot itself.
+		for (const FMapForgeSideAreaRule& Rule : Rules->Rules)
+		{
+			if (!Rule.PortalSlot.IsNone())
+			{
+				OutKeys.AddUnique(Rule.PortalSlot);
+			}
+		}
+	}
+	OutKeys.Sort(FNameLexicalLess());
+}
+
+#if WITH_EDITOR
+EDataValidationResult UMapForgeWorldAsset::IsDataValid(FDataValidationContext& Context) const
+{
+	EDataValidationResult Result = Super::IsDataValid(Context);
+	TArray<FString> Errors;
+	TArray<FString> Warnings;
+	Validate(Errors, Warnings);
+	for (const FString& E : Errors)
+	{
+		Context.AddError(FText::FromString(E));
+	}
+	for (const FString& W : Warnings)
+	{
+		Context.AddWarning(FText::FromString(W));
+	}
+	return Errors.IsEmpty() ? Result : EDataValidationResult::Invalid;
+}
+#endif
+
+#undef LOCTEXT_NAMESPACE

@@ -1,0 +1,114 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "World/MapForgeWorldAsset.h"
+
+#include "MapForgePortal.generated.h"
+
+class APawn;
+class UMaterialInstanceDynamic;
+class UStaticMesh;
+class UMapForgeMapType;
+class UStaticMeshComponent;
+class UTextRenderComponent;
+
+UENUM(BlueprintType)
+enum class EMapForgePortalState : uint8
+{
+	/** Linked and every condition met. */
+	Open,
+	/** Linked, but a condition is not met. */
+	Locked,
+	/** No link in the rolled world: leads nowhere. */
+	Sealed
+};
+
+/**
+ * An interactable door/entrance generated from a layout portal.
+ * Spawned by the Portals realizer on the server (or standalone) and replicated: its destination and locked/open state come from the server.
+ * Players use it with the interact key (UMapForgeTravelComponent::UseNearestPortal); there is no walk-in trigger.
+ * Local players in range see a prompt.
+ */
+UCLASS(NotPlaceable, NotBlueprintable)
+class MAPFORGE_API AMapForgePortal : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AMapForgePortal();
+
+	/** Server: sets identity and destination, then the mesh (null = engine placeholder). */
+	void InitPortal(FName InWorldNode, FName InPortalKey, const FMapForgeRolledLink* Link, UStaticMesh* Mesh);
+
+	/** Server: re-evaluates the link conditions for display. */
+	void RefreshState();
+
+	UFUNCTION(BlueprintPure, Category = "MapForge|Portal")
+	FName GetWorldNode() const { return WorldNode; }
+
+	UFUNCTION(BlueprintPure, Category = "MapForge|Portal")
+	FName GetPortalKey() const { return PortalKey; }
+
+	UFUNCTION(BlueprintPure, Category = "MapForge|Portal")
+	FName GetDestinationNode() const { return DestinationNode; }
+
+	/** Map Type of the destination (for pre-warming its assets on clients). */
+	const UMapForgeMapType* GetDestinationMapType() const { return DestinationMapType; }
+
+	UFUNCTION(BlueprintPure, Category = "MapForge|Portal")
+	EMapForgePortalState GetPortalState() const { return State; }
+
+	UFUNCTION(BlueprintPure, Category = "MapForge|Portal")
+	EMapForgeTravelPolicy GetPolicy() const { return Policy; }
+
+	/** Within the use radius of the portal (2D distance plus a height tolerance). */
+	bool IsInUseRange(const APawn* Pawn) const;
+
+	/** Prompt text for its current state. */
+	FText GetPromptText() const;
+
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+private:
+	UFUNCTION()
+	void OnRep_State();
+
+	void UpdateVisuals();
+
+	UPROPERTY(VisibleAnywhere, Category = "MapForge|Portal")
+	TObjectPtr<UStaticMeshComponent> Mesh;
+
+	UPROPERTY(VisibleAnywhere, Category = "MapForge|Portal")
+	TObjectPtr<UTextRenderComponent> Prompt;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> MeshMaterial;
+
+	UPROPERTY(Replicated, VisibleInstanceOnly, Category = "MapForge|Portal")
+	FName WorldNode;
+
+	UPROPERTY(Replicated, VisibleInstanceOnly, Category = "MapForge|Portal")
+	FName PortalKey;
+
+	UPROPERTY(Replicated, VisibleInstanceOnly, Category = "MapForge|Portal")
+	FName DestinationNode;
+
+	UPROPERTY(Replicated)
+	TObjectPtr<UMapForgeMapType> DestinationMapType;
+
+	UPROPERTY(Replicated, VisibleInstanceOnly, Category = "MapForge|Portal")
+	EMapForgeTravelPolicy Policy = EMapForgeTravelPolicy::Solo;
+
+	UPROPERTY(ReplicatedUsing = OnRep_State, VisibleInstanceOnly, Category = "MapForge|Portal")
+	EMapForgePortalState State = EMapForgePortalState::Sealed;
+
+	UPROPERTY(ReplicatedUsing = OnRep_State, VisibleInstanceOnly, Category = "MapForge|Portal")
+	FString LockedReason;
+
+	/** Replicated so clients show the theme mesh. */
+	UPROPERTY(ReplicatedUsing = OnRep_State)
+	TObjectPtr<UStaticMesh> PortalMesh;
+};
