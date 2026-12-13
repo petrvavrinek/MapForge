@@ -6,6 +6,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "World/MapForgeInstanceState.h"
 #include "World/MapForgeNetTypes.h"
+#include "World/MapForgeSessionSave.h"
 #include "World/MapForgeWorldAsset.h"
 
 #include "MapForgeSubsystem.generated.h"
@@ -102,6 +103,12 @@ struct FMapForgeInstanceRecord
 
 	UPROPERTY()
 	FMapForgeInstanceState State;
+
+	/** Layout hash from a loaded save, checked against the first generation after loading (0 = nothing to check). */
+	uint64 SavedLayoutHash = 0;
+
+	/** The first generation after loading did not match the save: the graph changed, saved positions in this node are not trusted. */
+	bool bLayoutChangedSinceSave = false;
 
 	TArray<TWeakObjectPtr<APlayerController>> Players;
 	TArray<TWeakObjectPtr<APlayerController>> Travellers;
@@ -335,6 +342,44 @@ public:
 	UFUNCTION(BlueprintPure, Category = "MapForge|State")
 	bool HasFlag(FName WorldNode, FName Flag) const;
 
+	// --- Saving -------------------------------------------------------------------------------------------------------
+
+	/**
+	 * Writes the running session into OutSave: world, seed, every node's state overlay and where each player is.
+	 * Returns false without a session.
+	 * Server / standalone.
+	 */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "MapForge|Save")
+	bool ExportSession(FMapForgeSessionSave& OutSave) const;
+
+	/**
+	 * Ends the running session and starts the saved one: same world and seed, the saved state overlays, and (bRestorePlayers) every player back where it was.
+	 * Saved players are matched by GetPlayerSaveKey; players without a match take the remaining saved places in order, the rest go to the start node.
+	 * Players that join later are matched by key too.
+	 * State of nodes that no longer exist or use another Map Type is dropped with a warning.
+	 * Returns false if the world asset cannot be loaded or the session does not start.
+	 * Server / standalone.
+	 */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "MapForge|Save")
+	bool ImportSession(const FMapForgeSessionSave& Save, bool bRestorePlayers = true);
+
+	/** ExportSession into a UMapForgeSaveGame written to the slot (synchronous). */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "MapForge|Save")
+	bool SaveSessionToSlot(const FString& SlotName, int32 UserIndex = 0);
+
+	/** Reads a UMapForgeSaveGame from the slot (synchronous) and imports it. Returns false if the slot is missing or holds no MapForge session. */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "MapForge|Save")
+	bool LoadSessionFromSlot(const FString& SlotName, int32 UserIndex = 0, bool bRestorePlayers = true);
+
+	/** Identifies a player across sessions: its unique net id, else "Player<index>" (index among the world's player controllers). */
+	static FString GetPlayerSaveKey(const APlayerController* Player);
+
+	/** Hash of a rolled world's node ids, Map Types and seeds. */
+	static uint64 ComputeWorldHash(const FMapForgeRolledWorld& World);
+
+	/** True if the node's first generation after loading a save differed from the saved layout (the graph changed). */
+	bool DidLayoutChangeSinceSave(FName WorldNode) const;
+
 	// --- Anchor handlers ----------------------------------------------------------------------------------------------
 
 	/** Handler (implementing MapForgeAnchorHandler) for Tag and its children. Map Type handler sets take precedence. */
@@ -363,6 +408,10 @@ public:
 
 	DECLARE_MULTICAST_DELEGATE_TwoParams(FOnInstanceStateChanged, FName /*WorldNode*/, FMapForgeId /*ElementId (invalid for flags)*/);
 	FOnInstanceStateChanged OnInstanceStateChanged;
+
+	/** After ImportSession restored the state overlays, before any player travels. */
+	DECLARE_MULTICAST_DELEGATE_OneParam(FOnSessionImported, const FMapForgeSessionSave& /*Save*/);
+	FOnSessionImported OnSessionImported;
 
 private:
 	FMapForgeInstanceRecord* FindRecord(FName WorldNode);
@@ -405,6 +454,12 @@ private:
 	void TickReadyCheck();
 	void FinishReadyCheck(bool bPassed, const FString& Reason);
 
+	/** Sends Player to its saved place; false if PendingPlayerRestores has nothing for it (by key, or any entry when bAnyEntry). */
+	bool RestorePlayer(APlayerController* Player, bool bAnyEntry, int32 ArrivalIndex);
+
+	/** After a generation that follows a load: drops element state whose id is no longer in the layout if the layout changed. */
+	void CheckLayoutAgainstSave(FMapForgeInstanceRecord& Record, const FMapLayout& Layout);
+
 	UPROPERTY(Transient)
 	TObjectPtr<UMapForgeWorldAsset> WorldAsset;
 
@@ -439,6 +494,9 @@ private:
 		double Deadline = 0.0;
 	};
 	FReadyCheckState ReadyCheck;
+
+	/** Saved players not yet placed after ImportSession, in save order. */
+	TArray<FMapForgeSavedPlayer> PendingPlayerRestores;
 
 	struct FPrewarm
 	{

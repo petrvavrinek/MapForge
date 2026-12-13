@@ -18,7 +18,7 @@ struct MAPFORGE_API FMapForgeDebugMarkerState
 {
 	GENERATED_BODY()
 
-	UPROPERTY(BlueprintReadOnly, Category = "MapForge|Debug")
+	UPROPERTY(SaveGame, BlueprintReadOnly, Category = "MapForge|Debug")
 	bool bVisited = false;
 };
 

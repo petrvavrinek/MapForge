@@ -24,6 +24,8 @@
 #include "World/MapForgeLinkConditions.h"
 #include "World/MapForgePortal.h"
 #include "World/MapForgeWorldAsset.h"
+#include "World/MapForgeSessionSave.h"
+#include "Kismet/GameplayStatics.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -790,6 +792,134 @@ bool FMapForgeTravelExampleTest::RunTest(const FString& Parameters)
 			Subsystem->UnloadInstance(Node.Id);
 		}
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMapForgeWorldSaveLoadTest, "MapForge.World.SaveLoad", UE::MapForge::WorldTests::TestFlags)
+bool FMapForgeWorldSaveLoadTest::RunTest(const FString& Parameters)
+{
+	using namespace UE::MapForge::WorldTests;
+	FForestSetup Setup(*this);
+	TStrongObjectPtr<UMapForgeWorldAsset> Asset = MakeChainWorld(Setup.MapType.Get(), 2);
+	UMapForgeSettings* Settings = GetMutableDefault<UMapForgeSettings>();
+	TSettingScope<float> Fade(Settings->FadeSeconds, 0.f);
+
+	FTestWorld TestWorld;
+	UWorld* World = TestWorld.World;
+	UMapForgeSubsystem* Subsystem = TestWorld.Subsystem();
+	if (!TestTrue(TEXT("Session starts"), Subsystem->StartSession(Asset.Get(), 42)))
+	{
+		return false;
+	}
+	AMapForgeInstance* N0 = Subsystem->RequestInstanceBlocking(TEXT("N0"));
+	if (!TestNotNull(TEXT("N0 realizes"), N0))
+	{
+		return false;
+	}
+	APlayerController* PC = World->SpawnActor<APlayerController>();
+	ADefaultPawn* Pawn = World->SpawnActor<ADefaultPawn>(FVector(0.0, 0.0, 500.0), FRotator::ZeroRotator);
+	PC->Possess(Pawn);
+	UMapForgeTravelComponent* Travel = Subsystem->EnsureTravelComponent(PC);
+	Subsystem->SendAllPlayersToStart();
+	if (!TestEqual(TEXT("Player is in N0"), Subsystem->GetPlayerInstance(PC), FName(TEXT("N0"))))
+	{
+		return false;
+	}
+
+	// Change the world: visit a camp marker (element state + flag), flag N1, walk somewhere.
+	AMapForgeDebugMarker* Camp = nullptr;
+	for (TActorIterator<AMapForgeDebugMarker> It(World); It; ++It)
+	{
+		Camp = It->GetFlagOnVisit() == TEXT("CampVisited") ? *It : Camp;
+	}
+	if (!TestNotNull(TEXT("N0 has a camp marker"), Camp))
+	{
+		return false;
+	}
+	Camp->Visit();
+	Subsystem->SetFlag(TEXT("N1"), TEXT("ShrineVisited"));
+	const FMapForgeId CampId = Subsystem->GetInstanceState(TEXT("N0"))->ElementState.CreateConstIterator()->Key;
+	const FVector WalkedTo = Pawn->GetActorLocation() + FVector(320.0, -210.0, 15.0);
+	Pawn->TeleportTo(WalkedTo, FRotator(0.0, 37.0, 0.0), false, true);
+	const FTransform LocalPawn = Pawn->GetActorTransform().GetRelativeTransform(N0->GetActorTransform());
+
+	// Export, and round-trip through a save game object in memory (what SaveSessionToSlot writes).
+	FMapForgeSessionSave Exported;
+	if (!TestTrue(TEXT("Session exports"), Subsystem->ExportSession(Exported)))
+	{
+		return false;
+	}
+	TestEqual(TEXT("Every node is saved"), Exported.Nodes.Num(), 2);
+	TestEqual(TEXT("One player is saved"), Exported.Players.Num(), 1);
+	TestTrue(TEXT("... with a location"), Exported.Players.Num() == 1 && Exported.Players[0].bHasLocation);
+	UMapForgeSaveGame* SaveGame = NewObject<UMapForgeSaveGame>();
+	SaveGame->Session = Exported;
+	TArray<uint8> Bytes;
+	TestTrue(TEXT("Save game serializes"), UGameplayStatics::SaveGameToMemory(SaveGame, Bytes));
+	const UMapForgeSaveGame* Loaded = Cast<UMapForgeSaveGame>(UGameplayStatics::LoadGameFromMemory(Bytes));
+	if (!TestNotNull(TEXT("Save game deserializes"), Loaded))
+	{
+		return false;
+	}
+	const FMapForgeSessionSave Save = Loaded->Session;
+	TestEqual(TEXT("World seed survives"), Save.WorldSeed, 42);
+	TestEqual(TEXT("World hash survives"), Save.WorldHash, Exported.WorldHash);
+	const FInstancedStruct* SavedCamp = Save.Nodes.Num() == 2 ? Save.Nodes[0].State.ElementState.Find(CampId) : nullptr;
+	TestTrue(TEXT("Camp state survives with its struct type"), SavedCamp && SavedCamp->GetPtr<FMapForgeDebugMarkerState>() && SavedCamp->Get<FMapForgeDebugMarkerState>().bVisited);
+
+	// Another session runs when the save is loaded; a node that no longer exists is dropped.
+	Subsystem->EndSession();
+	TestTrue(TEXT("Other session starts"), Subsystem->StartSession(Asset.Get(), 7));
+	FMapForgeSessionSave WithGone = Save;
+	FMapForgeSavedNode& Gone = WithGone.Nodes.AddDefaulted_GetRef();
+	Gone.Id = TEXT("Gone");
+	Gone.State.Flags.Add(TEXT("Lost"));
+	AddExpectedMessage(TEXT("no longer exists"), EAutomationExpectedMessageFlags::Contains, 1);
+	if (!TestTrue(TEXT("Session imports"), Subsystem->ImportSession(WithGone)))
+	{
+		return false;
+	}
+	TestTrue(TEXT("Flags are restored"), Subsystem->HasFlag(TEXT("N0"), TEXT("CampVisited")) && Subsystem->HasFlag(TEXT("N1"), TEXT("ShrineVisited")));
+	TestTrue(TEXT("Pawn survives the session change"), IsValid(Pawn) && PC->GetPawn() == Pawn);
+	TestTrue(TEXT("Player is travelling to its saved place"), Travel->IsTravelling() && Travel->GetTravelDestination() == FName(TEXT("N0")));
+	AMapForgeInstance* N0Again = Subsystem->RequestInstanceBlocking(TEXT("N0"));
+	if (!TestNotNull(TEXT("N0 regenerates"), N0Again) || !TestTrue(TEXT("Travel completes"), PumpUntil([Travel] { return !Travel->IsTravelling(); }, 10.0)))
+	{
+		return false;
+	}
+	TestFalse(TEXT("Layout matches the save"), Subsystem->DidLayoutChangeSinceSave(TEXT("N0")));
+	TestEqual(TEXT("Player is in N0"), Subsystem->GetPlayerInstance(PC), FName(TEXT("N0")));
+	const FTransform LocalAgain = Pawn->GetActorTransform().GetRelativeTransform(N0Again->GetActorTransform());
+	TestTrue(TEXT("Pawn is where it was saved, relative to the instance"), LocalAgain.GetLocation().Equals(LocalPawn.GetLocation(), 1.0));
+	TestEqual(TEXT("... facing the same way"), LocalAgain.Rotator().Yaw, LocalPawn.Rotator().Yaw, 0.5);
+	int32 Visited = 0;
+	for (TActorIterator<AMapForgeDebugMarker> It(World); It; ++It)
+	{
+		Visited += !It->IsActorBeingDestroyed() && It->IsVisited() ? 1 : 0;
+	}
+	TestEqual(TEXT("The visited camp is visited again"), Visited, 1);
+
+	// The graph changed since the save (another layout hash): stale ids are dropped, the player goes to the player start.
+	FMapForgeSessionSave Drifted = Save;
+	Drifted.Nodes[0].LayoutHash ^= 0x5a5a;
+	Drifted.Nodes[0].State.ElementState.Add(FMapForgeId(0x1234), FInstancedStruct::Make(FMapForgeDebugMarkerState()));
+	AddExpectedMessage(TEXT("differs from the saved"), EAutomationExpectedMessageFlags::Contains, 1);
+	if (!TestTrue(TEXT("Drifted session imports"), Subsystem->ImportSession(Drifted)))
+	{
+		return false;
+	}
+	AMapForgeInstance* N0Drifted = Subsystem->RequestInstanceBlocking(TEXT("N0"));
+	if (!TestNotNull(TEXT("N0 regenerates"), N0Drifted) || !TestTrue(TEXT("Travel completes"), PumpUntil([Travel] { return !Travel->IsTravelling(); }, 10.0)))
+	{
+		return false;
+	}
+	TestTrue(TEXT("Layout change is detected"), Subsystem->DidLayoutChangeSinceSave(TEXT("N0")));
+	const FMapForgeInstanceState* State = Subsystem->GetInstanceState(TEXT("N0"));
+	TestTrue(TEXT("Stale element id is dropped"), State && !State->ElementState.Contains(FMapForgeId(0x1234)));
+	TestTrue(TEXT("Element id still in the layout is kept"), State && State->ElementState.Contains(CampId));
+	FTransform Start;
+	Subsystem->GetArrivalTransform(TEXT("N0"), NAME_None, 0, Start);
+	TestTrue(TEXT("Player arrives at the player start instead"), FVector::Dist2D(Pawn->GetActorLocation(), Start.GetLocation()) < 10.0);
 	return true;
 }
 

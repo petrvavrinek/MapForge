@@ -25,6 +25,8 @@ public class MapForge : ModuleRules
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
+			// Unique net ids identify players in session saves.
+			"CoreOnline",
 			"NavigationSystem",
 			// Recast generator queries (dirty tiles per bounds) in the NavMesh realizer.
 			"Navmesh",

@@ -55,6 +55,8 @@ MapForge adds a **MapForge** category to the Gameplay Debugger (apostrophe key i
 | `MapForge.GoToPortal <PortalKey> [use]`       | Moves the local pawn onto a portal                                                                |
 | `MapForge.SetFlag <WorldNode> <Flag> [0\|1]`  | Sets a session state flag                                                                         |
 | `MapForge.Ready [1\|0]`                       | Answers the running ready check                                                                   |
+| `MapForge.Save [Slot]`                        | Saves the session to a save game slot (default `MapForge`)                                        |
+| `MapForge.Load [Slot]`                        | Replaces the session with the one saved in a slot (default `MapForge`)                            |
 | `MapForge.Net.ForceSnapshot 1`                | Server: always send the layout snapshot to travelling clients, to test the hash-mismatch fallback |
 
 ## Common problems

@@ -30,7 +30,7 @@ struct MAPFORGE_API FMapForgeId
 
 	friend uint32 GetTypeHash(const FMapForgeId& Id) { return ::GetTypeHash(Id.Value); }
 
-	UPROPERTY(EditAnywhere, Category = "MapForge|Id")
+	UPROPERTY(SaveGame, EditAnywhere, Category = "MapForge|Id")
 	uint64 Value = 0;
 };
 

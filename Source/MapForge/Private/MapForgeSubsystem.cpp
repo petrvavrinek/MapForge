@@ -186,6 +186,7 @@ void UMapForgeSubsystem::EndSession()
 		Unload(Record);
 	}
 	Records.Reset();
+	PendingPlayerRestores.Reset();
 	ReadyCheck = FReadyCheckState();
 	Rolled = FMapForgeRolledWorld();
 	WorldAsset = nullptr;
@@ -216,6 +217,11 @@ void UMapForgeSubsystem::SendAllPlayersToStart()
 void UMapForgeSubsystem::HandlePostLogin(AGameModeBase* GameMode, APlayerController* NewPlayer)
 {
 	if (!HasSession() || !GameMode || GameMode->GetWorld() != GetWorld() || !NewPlayer)
+	{
+		return;
+	}
+	// A player of a loaded save returns to its saved place.
+	if (RestorePlayer(NewPlayer, /*bAnyEntry*/ false, GetWorld()->GetNumPlayerControllers() - 1))
 	{
 		return;
 	}
@@ -522,6 +528,7 @@ void UMapForgeSubsystem::OnGenerationComplete(FName WorldNode, int32 GenerationI
 		UE_VLOG_UELOG(this, LogMapForge, Error, TEXT("Instance %s: regenerated layout hash %s differs from the first generation %s (seed %d). Generation is not deterministic."),
 			*WorldNode.ToString(), *UE::MapForge::LayoutHashToString(Record->LayoutHash), *UE::MapForge::LayoutHashToString(Record->FirstLayoutHash), Record->Node.Seed);
 	}
+	CheckLayoutAgainstSave(*Record, Result->Layout);
 	UE_VLOG_UELOG(this, LogMapForge, Log, TEXT("Instance %s: layout %s in %.1f ms (%d attempt(s)), realizing in slot %d."), *WorldNode.ToString(),
 		*UE::MapForge::LayoutHashToString(Record->LayoutHash), Result->TotalMilliseconds, Result->Attempts, Record->Slot);
 	UE_VLOG_BOX(this, LogMapForge, Log, FBox::BuildAABB(GetSlotOrigin(Record->Slot), FVector(UMapForgeSettings::Get().SlotSpacing * 0.5, UMapForgeSettings::Get().SlotSpacing * 0.5, 2000.0)),
@@ -651,8 +658,18 @@ void UMapForgeSubsystem::Unload(FMapForgeInstanceRecord& Record)
 	}
 }
 
+namespace UE::MapForge::SubsystemPrivate
+{
+	/** Possessed by a player: IsPlayerControlled needs a player state, a player controller without one still counts. */
+	bool IsPlayerPawn(const APawn* Pawn)
+	{
+		return Pawn && (Pawn->IsPlayerControlled() || Cast<APlayerController>(Pawn->GetController()));
+	}
+}
+
 void UMapForgeSubsystem::DestroyLooseActorsInSlot(int32 Slot)
 {
+	using UE::MapForge::SubsystemPrivate::IsPlayerPawn;
 	/**
 	 * Gameplay actors spawned at runtime in the slot and not tied to an anchor (drops, corpses, projectiles) belong to the unloaded map (decided 2026-12-10).
 	 * Players, their pawns and everything loaded with the level stay.
@@ -670,7 +687,7 @@ void UMapForgeSubsystem::DestroyLooseActorsInSlot(int32 Slot)
 		{
 			continue;
 		}
-		if (const APawn* Pawn = Cast<APawn>(Actor); Pawn && Pawn->IsPlayerControlled())
+		if (IsPlayerPawn(Cast<APawn>(Actor)))
 		{
 			continue;
 		}
@@ -680,7 +697,7 @@ void UMapForgeSubsystem::DestroyLooseActorsInSlot(int32 Slot)
 		{
 			Root = Root->GetAttachParentActor();
 		}
-		if (const APawn* RootPawn = Cast<APawn>(Root); RootPawn && RootPawn->IsPlayerControlled())
+		if (IsPlayerPawn(Cast<APawn>(Root)))
 		{
 			continue;
 		}
@@ -1211,6 +1228,27 @@ namespace UE::MapForge::SubsystemPrivate
 			if (UMapForgeSubsystem* Subsystem = FindSessionSubsystem(World); Subsystem && Args.Num() >= 2)
 			{
 				Subsystem->SetFlag(FName(*Args[0]), FName(*Args[1]), Args.Num() < 3 || Args[2] != TEXT("0"));
+			}
+		}));
+
+	static FAutoConsoleCommandWithWorldAndArgs SaveCommand(TEXT("MapForge.Save"), TEXT("MapForge.Save [Slot]: saves the session to a save game slot (default MapForge)."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			if (UMapForgeSubsystem* Subsystem = FindSessionSubsystem(World))
+			{
+				const FString Slot = Args.IsEmpty() ? FString(TEXT("MapForge")) : Args[0];
+				UE_LOG(LogMapForge, Display, TEXT("MapForge.Save %s: %s"), *Slot, Subsystem->SaveSessionToSlot(Slot) ? TEXT("saved") : TEXT("failed"));
+			}
+		}));
+
+	static FAutoConsoleCommandWithWorldAndArgs LoadCommand(TEXT("MapForge.Load"), TEXT("MapForge.Load [Slot]: replaces the session with the one saved in a save game slot (default MapForge)."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			UMapForgeSubsystem* Subsystem = World && World->GetNetMode() != NM_Client ? World->GetSubsystem<UMapForgeSubsystem>() : nullptr;
+			if (Subsystem)
+			{
+				const FString Slot = Args.IsEmpty() ? FString(TEXT("MapForge")) : Args[0];
+				UE_LOG(LogMapForge, Display, TEXT("MapForge.Load %s: %s"), *Slot, Subsystem->LoadSessionFromSlot(Slot) ? TEXT("loaded") : TEXT("failed"));
 			}
 		}));
 }

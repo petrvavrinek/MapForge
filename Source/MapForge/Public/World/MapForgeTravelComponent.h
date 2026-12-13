@@ -54,6 +54,13 @@ public:
 	 */
 	bool StartTravel(FName WorldNode, FName ArrivalPortal, int32 ArrivalIndex);
 
+	/**
+	 * Server: starts travelling to WorldNode, arriving with the pawn at LocalLocation and LocalYaw (relative to the instance actor), e.g. a loaded save.
+	 * Arrives at the node's PlayerStart anchors (ArrivalIndex picks one) instead if the node's layout changed since the save.
+	 * Returns false if already travelling.
+	 */
+	bool StartTravelToLocation(FName WorldNode, const FVector& LocalLocation, float LocalYaw, int32 ArrivalIndex);
+
 	UFUNCTION(BlueprintPure, Category = "MapForge|Travel")
 	bool IsTravelling() const { return bTravelling; }
 
@@ -143,6 +150,9 @@ private:
 	void FailTravel(const FString& Reason);
 	/** Teleports the pawn; false if there is no pawn yet (retried when it arrives). */
 	bool PlacePawnAtArrival();
+	bool StartTravelInternal(FName WorldNode, FName InArrivalPortal, int32 InArrivalIndex, const TOptional<FTransform>& InArrivalLocal);
+	/** Where the pawn stands on arrival: the explicit local arrival if there is one, else the arrival anchor lifted by the pawn's half height. */
+	bool GetPawnArrival(const APawn& Pawn, FVector& OutLocation, FRotator& OutRotation) const;
 	void FreezePawn(APawn* Pawn);
 	void UnfreezePawn(APawn* Pawn);
 
@@ -166,6 +176,8 @@ private:
 	FName Destination;
 	FName ArrivalPortal;
 	int32 ArrivalIndex = 0;
+	/** Explicit arrival relative to the destination's instance actor (pawn location and yaw). */
+	TOptional<FTransform> ArrivalLocal;
 	FName SourceNode;
 	double TravelStartSeconds = 0.0;
 	int32 TravelId = 0;

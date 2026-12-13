@@ -1,6 +1,7 @@
 #include "World/MapForgeWorldStarter.h"
 
 #include "Components/BillboardComponent.h"
+#include "Kismet/GameplayStatics.h"
 #include "MapForgeModule.h"
 #include "MapForgeSubsystem.h"
 #include "World/MapForgeWorldAsset.h"
@@ -33,6 +34,10 @@ bool AMapForgeWorldStarter::StartWorld()
 	{
 		UE_LOG(LogMapForge, Error, TEXT("%s: no World asset or no MapForge subsystem."), *GetActorNameOrLabel());
 		return false;
+	}
+	if (!ResumeSlotName.IsEmpty() && UGameplayStatics::DoesSaveGameExist(ResumeSlotName, 0) && Subsystem->LoadSessionFromSlot(ResumeSlotName))
+	{
+		return true;
 	}
 	const int32 Seed = bRandomSeed ? int32(FPlatformTime::Cycles() & 0x7fffffff) : WorldSeed;
 	if (!Subsystem->StartSession(WorldAsset, Seed))

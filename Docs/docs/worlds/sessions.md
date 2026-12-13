@@ -11,12 +11,13 @@ A **session** plays a [world](world-asset.md) in a running game. `UMapForgeSubsy
 
 **From a level:** place an `AMapForgeWorldStarter` in a plain level (a floor, lights and a Player Start are enough). At BeginPlay it starts a session and sends every player to the start node.
 
-| Property            | Default | Description                         |
-| ------------------- | ------- | ----------------------------------- |
-| World Asset         |         | The world to play.                  |
-| World Seed          | 1       | The seed the world is rolled with.  |
-| Random Seed         | false   | A new world seed every play.        |
-| Start On Begin Play | true    | Off: call **Start World** yourself. |
+| Property            | Default | Description                                                                                                                    |
+| ------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| World Asset         |         | The world to play.                                                                                                             |
+| World Seed          | 1       | The seed the world is rolled with.                                                                                             |
+| Random Seed         | false   | A new world seed every play.                                                                                                   |
+| Start On Begin Play | true    | Off: call **Start World** yourself.                                                                                            |
+| Resume Slot Name    |         | If this save game slot holds a MapForge session, resume it instead of starting a new world. See [Saving](#saving-and-loading). |
 
 The pawn spawns at the level's Player Start and waits, frozen behind the loading screen, until the start map is realized. Then it moves to the map's player start anchors.
 
@@ -61,7 +62,39 @@ MapForge->SetElementState(WorldNode, Anchor.Id, FInstancedStruct::Make(FMyCampSt
 MapForge->SetFlag(WorldNode, TEXT("BossCleared"));
 ```
 
-Anchor handlers receive their anchor's state in the [anchor context](../extending/anchor-handlers.md), so a cleared camp does not respawn. It is a plain struct, so saving it with your save game is straightforward.
+Anchor handlers receive their anchor's state in the [anchor context](../extending/anchor-handlers.md), so a cleared camp does not respawn. The state is saved with the session, see below.
+
+## Saving and loading
+
+Maps are never saved: they are regenerated from their seeds. A session save holds only what cannot be regenerated:
+
+- the world asset and world seed,
+- every node's state overlay (element state, flags, added things), with its Map Type, seed and last layout hash,
+- every player's node, and the pawn's location and yaw relative to the map's instance actor. A player that was travelling resumes at its destination's player starts.
+
+Saving and loading run on the server. Call them yourself, for example from a menu or a checkpoint:
+
+```cpp
+UMapForgeSubsystem* MapForge = GetWorld()->GetSubsystem<UMapForgeSubsystem>();
+MapForge->SaveSessionToSlot(TEXT("Run1"));   // UMapForgeSaveGame in a save game slot
+MapForge->LoadSessionFromSlot(TEXT("Run1")); // ends the running session and resumes the saved one
+```
+
+To keep the session inside your own save game, use the plain struct instead: `ExportSession(FMapForgeSessionSave&)` and `ImportSession(const FMapForgeSessionSave&)`. `OnSessionImported` fires after the state is restored and before any player travels.
+
+**Players** are matched by their unique net id (`GetPlayerSaveKey`). Players whose id has no saved place take the remaining saved places in order. Players that join later are matched by id too. Everyone else goes to the start node. Loading is refused while a player is travelling.
+
+**Content changes.** Element ids come from the graph's node GUIDs, so most graph edits keep them. When content changed since the save:
+
+| Change                                                  | What loading does                                                                                                    |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| A world node was removed or renamed                     | Its state is dropped, with a warning. Its players go to the start node.                                              |
+| A node uses another Map Type                            | Its state is dropped, with a warning.                                                                                |
+| The graph changed (the regenerated layout hash differs) | Element state whose id is no longer in the layout is dropped. Players saved in that map arrive at its player starts. |
+
+**Your state structs** are saved with their struct type inside `FInstancedStruct`. `SaveSessionToSlot` saves every property. If your own save archive filters on `SaveGame` (`ArIsSaveGame`), mark your state struct's fields `SaveGame`.
+
+`MapForge.Save [Slot]` and `MapForge.Load [Slot]` do the same from the console.
 
 ## Useful queries
 

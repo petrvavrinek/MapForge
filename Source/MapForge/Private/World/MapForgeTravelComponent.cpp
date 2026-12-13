@@ -428,6 +428,16 @@ void UMapForgeTravelComponent::ClientShowMessage_Implementation(const FString& M
 
 bool UMapForgeTravelComponent::StartTravel(FName WorldNode, FName InArrivalPortal, int32 InArrivalIndex)
 {
+	return StartTravelInternal(WorldNode, InArrivalPortal, InArrivalIndex, TOptional<FTransform>());
+}
+
+bool UMapForgeTravelComponent::StartTravelToLocation(FName WorldNode, const FVector& LocalLocation, float LocalYaw, int32 InArrivalIndex)
+{
+	return StartTravelInternal(WorldNode, NAME_None, InArrivalIndex, FTransform(FRotator(0.0, LocalYaw, 0.0), LocalLocation));
+}
+
+bool UMapForgeTravelComponent::StartTravelInternal(FName WorldNode, FName InArrivalPortal, int32 InArrivalIndex, const TOptional<FTransform>& InArrivalLocal)
+{
 	APlayerController* PC = GetPlayerController();
 	UMapForgeSubsystem* Subsystem = UMapForgeSubsystem::Get(this);
 	if (!PC || !Subsystem || bTravelling || !GetOwner()->HasAuthority())
@@ -438,6 +448,7 @@ bool UMapForgeTravelComponent::StartTravel(FName WorldNode, FName InArrivalPorta
 	Destination = WorldNode;
 	ArrivalPortal = InArrivalPortal;
 	ArrivalIndex = InArrivalIndex;
+	ArrivalLocal = InArrivalLocal;
 	SourceNode = Subsystem->GetPlayerInstance(PC);
 	TravelStartSeconds = FPlatformTime::Seconds();
 	bDestinationReady = false;
@@ -513,11 +524,11 @@ void UMapForgeTravelComponent::PlaceFrozenPawnAtArrival()
 	 */
 	const APlayerController* PC = GetPlayerController();
 	APawn* Pawn = PC ? PC->GetPawn() : nullptr;
-	UMapForgeSubsystem* Subsystem = UMapForgeSubsystem::Get(this);
-	FTransform Arrival;
-	if (Pawn && Subsystem && FrozenPawn.Get() == Pawn && Subsystem->GetArrivalTransform(Destination, ArrivalPortal, ArrivalIndex, Arrival))
+	FVector Location;
+	FRotator Rotation;
+	if (Pawn && FrozenPawn.Get() == Pawn && GetPawnArrival(*Pawn, Location, Rotation))
 	{
-		Pawn->TeleportTo(Arrival.GetLocation() + FVector(0.0, 0.0, Pawn->GetSimpleCollisionHalfHeight() + 20.0), Pawn->GetActorRotation(), false, /*bNoCheck*/ true);
+		Pawn->TeleportTo(Location, Pawn->GetActorRotation(), false, /*bNoCheck*/ true);
 	}
 }
 
@@ -729,15 +740,14 @@ bool UMapForgeTravelComponent::PlacePawnAtArrival()
 	{
 		return false;
 	}
-	FTransform Arrival;
-	if (!Subsystem->GetArrivalTransform(Destination, ArrivalPortal, ArrivalIndex, Arrival))
+	FVector Location;
+	FRotator Rotation;
+	if (!GetPawnArrival(*Pawn, Location, Rotation))
 	{
 		UE_VLOG_UELOG(GetOwner(), LogMapForge, Warning, TEXT("%s: no arrival point in %s; staying put."), *GetNameSafe(PC), *Destination.ToString());
 		UnfreezePawn(Pawn);
 		return true;
 	}
-	const FVector Location = Arrival.GetLocation() + FVector(0.0, 0.0, Pawn->GetSimpleCollisionHalfHeight() + 20.0);
-	const FRotator Rotation(0.0, Arrival.Rotator().Yaw, 0.0);
 	// Unfreeze first: the pawn needs its collision back for the teleport's encroachment handling.
 	UnfreezePawn(Pawn);
 	Pawn->TeleportTo(Location, Rotation, /*bIsATest*/ false, /*bNoCheck*/ true);
@@ -746,6 +756,36 @@ bool UMapForgeTravelComponent::PlacePawnAtArrival()
 		Movement->StopMovementImmediately();
 	}
 	PC->SetControlRotation(Rotation);
+	return true;
+}
+
+bool UMapForgeTravelComponent::GetPawnArrival(const APawn& Pawn, FVector& OutLocation, FRotator& OutRotation) const
+{
+	const UMapForgeSubsystem* Subsystem = UMapForgeSubsystem::Get(this);
+	if (!Subsystem)
+	{
+		return false;
+	}
+	// A changed layout may have put a wall where the saved player stood: use the player starts.
+	if (ArrivalLocal.IsSet() && !Subsystem->DidLayoutChangeSinceSave(Destination))
+	{
+		const AMapForgeInstance* Instance = Subsystem->GetInstance(Destination);
+		if (!Instance)
+		{
+			return false;
+		}
+		const FTransform World = ArrivalLocal.GetValue() * Instance->GetActorTransform();
+		OutLocation = World.GetLocation();
+		OutRotation = FRotator(0.0, World.Rotator().Yaw, 0.0);
+		return true;
+	}
+	FTransform Arrival;
+	if (!Subsystem->GetArrivalTransform(Destination, ArrivalPortal, ArrivalIndex, Arrival))
+	{
+		return false;
+	}
+	OutLocation = Arrival.GetLocation() + FVector(0.0, 0.0, Pawn.GetSimpleCollisionHalfHeight() + 20.0);
+	OutRotation = FRotator(0.0, Arrival.Rotator().Yaw, 0.0);
 	return true;
 }
 
