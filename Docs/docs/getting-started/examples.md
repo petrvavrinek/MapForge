@@ -28,7 +28,7 @@ Asset prefixes: `MFG_` graph, `MFMT_` map type, `MFT_` theme, `MFW_` world, `MFH
 
 **Walk a map.** In the same level, press **Play This Seed** on the preview actor. PIE starts with only that preview generating, and the players start at the layout's player start.
 
-**Play the world.** Open `MapForge_WorldDemo` and press Play. A World Starter starts a session on `MFW_Example_World`, and you arrive in the Forest. Walk up to a portal and press the interact key (the *Fallback Interact Key* setting, if your game does not bind its own) to travel.
+**Play the world.** Open `MapForge_WorldDemo` and press Play. A World Starter starts a session on `MFW_Example_World`, and you arrive in the Forest. Walk up to a portal and press E to travel (the example player controller binds it; MapForge itself binds no input).
 
 **Try the travel policies.** Open `MapForge_TravelDemo` and play with two or more clients. Each Hub portal shows one policy: Solo, PullParty, and a ReadyCheck portal that unlocks after you visit a camp marker.
 

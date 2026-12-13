@@ -12,7 +12,6 @@ class AMapForgeInstance;
 class AMapForgePortal;
 class APawn;
 class APlayerController;
-class UInputComponent;
 class UUserWidget;
 
 /**
@@ -27,7 +26,8 @@ class UUserWidget;
  * that -> ClientEndTravel(arrival).
  * Meanwhile the frozen pawn waits at the arrival point on the server, so the destination's actors become relevant.
  *
- * The game routes its interact input to UseNearestPortal; UMapForgeSettings::FallbackInteractKey binds a key when it does not.
+ * MapForge binds no input and shows no UI: the game calls UseNearestPortal (or FindNearestPortalInRange + UsePortal) from its own interact input, answers ready
+ * checks with AnswerReadyCheck, and shows OnTravelMessage and OnReadyCheckPrompt its own way.
  */
 UCLASS(ClassGroup = (MapForge), meta = (BlueprintSpawnableComponent))
 class MAPFORGE_API UMapForgeTravelComponent : public UActorComponent
@@ -46,6 +46,7 @@ public:
 	void UsePortal(AMapForgePortal* Portal);
 
 	/** Nearest portal the local pawn is in range of, or null. */
+	UFUNCTION(BlueprintPure, Category = "MapForge|Travel")
 	AMapForgePortal* FindNearestPortalInRange() const;
 
 	/**
@@ -133,11 +134,10 @@ public:
 	UFUNCTION(Client, Reliable)
 	void ClientReadyCheckFinished(bool bPassed, const FString& Reason);
 
-	/** Broadcast on the owning client for messages to show (refused portal, failed travel). */
+	/** Broadcast on the owning client for messages to show (refused portal, failed travel, cancelled ready check). Also logged. */
 	DECLARE_MULTICAST_DELEGATE_OneParam(FOnTravelMessage, const FText& /*Message*/);
 	FOnTravelMessage OnTravelMessage;
 
-	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
@@ -161,7 +161,6 @@ private:
 	void EndTravelPresentation(bool bArrived, const FString& Reason);
 	void OnFadeOutFinished();
 	void ShowMessage(const FText& Message);
-	void OnFallbackInteractKey();
 	bool IsRemoteClientTravel() const;
 	void PlaceFrozenPawnAtArrival();
 	void SendSnapshotChunks();
@@ -220,9 +219,6 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UUserWidget> LoadingWidget;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UInputComponent> FallbackInput;
 
 	FTimerHandle FadeTimer;
 };

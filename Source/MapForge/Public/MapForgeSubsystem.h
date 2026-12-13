@@ -244,6 +244,13 @@ public:
 	bool AreLinkConditionsMet(const FMapForgeRolledLink& Link, const APlayerController* Instigator, FString* OutReason = nullptr) const;
 
 	/**
+	 * Evaluates link conditions (FMapForgeLinkCondition structs) as if in a portal of WorldNode.
+	 * Lets game code reuse the conditions for its own locks (doors, chests, shrines).
+	 * OutReason collects the descriptions of the unmet ones.
+	 */
+	bool AreConditionsMet(TConstArrayView<FInstancedStruct> Conditions, FName WorldNode, const APlayerController* Instigator, FString* OutReason = nullptr) const;
+
+	/**
 	 * Server side of using a portal: validates range, link and conditions, applies the travel policy and starts the travel of every traveller.
 	 * Returns false with a reason if refused.
 	 */

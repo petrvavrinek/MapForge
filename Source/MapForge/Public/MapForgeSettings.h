@@ -2,7 +2,6 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DeveloperSettings.h"
-#include "InputCoreTypes.h"
 
 #include "MapForgeSettings.generated.h"
 
@@ -15,8 +14,6 @@ class MAPFORGE_API UMapForgeSettings : public UDeveloperSettings
 	GENERATED_BODY()
 
 public:
-	UMapForgeSettings();
-
 	static const UMapForgeSettings& Get() { return *GetDefault<UMapForgeSettings>(); }
 
 	virtual FName GetCategoryName() const override { return TEXT("Plugins"); }
@@ -60,11 +57,11 @@ public:
 	float PortalUseRadius = 400.f;
 
 	/**
-	 * Key that uses the nearest portal when the game does not route its own interact input to UMapForgeTravelComponent::UseNearestPortal.
-	 * Bound on local player controllers; None = no binding.
+	 * Portals show their state (destination, locked reason, sealed) as world text to local players in range.
+	 * Off by default: games show their own prompt (AMapForgePortal::GetPromptText, UMapForgeTravelComponent::FindNearestPortalInRange).
 	 */
 	UPROPERTY(Config, EditAnywhere, Category = "MapForge|Travel")
-	FKey FallbackInteractKey;
+	bool bShowPortalPrompts = false;
 
 	/** Seconds players have to answer a ready check (ReadyCheck travel policy) before it is cancelled. */
 	UPROPERTY(Config, EditAnywhere, Category = "MapForge|Travel", meta = (ClampMin = "1"))

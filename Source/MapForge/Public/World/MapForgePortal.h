@@ -63,9 +63,11 @@ public:
 	EMapForgeTravelPolicy GetPolicy() const { return Policy; }
 
 	/** Within the use radius of the portal (2D distance plus a height tolerance). */
+	UFUNCTION(BlueprintPure, Category = "MapForge|Portal")
 	bool IsInUseRange(const APawn* Pawn) const;
 
-	/** Prompt text for its current state. */
+	/** Text describing its current state, for the game's prompt UI: the destination and policy, the locked reason, or sealed. */
+	UFUNCTION(BlueprintPure, Category = "MapForge|Portal")
 	FText GetPromptText() const;
 
 	virtual void BeginPlay() override;

@@ -112,9 +112,7 @@ FText AMapForgePortal::GetPromptText() const
 	{
 	case EMapForgePortalState::Open:
 	{
-		const FKey Key = UMapForgeSettings::Get().FallbackInteractKey;
-		const FText KeyText = Key.IsValid() ? Key.GetDisplayName() : LOCTEXT("Interact", "Interact");
-		FText Text = FText::Format(LOCTEXT("Open", "[{0}] Travel to {1}"), KeyText, FText::FromName(DestinationNode));
+		FText Text = FText::Format(LOCTEXT("Open", "Travel to {0}"), FText::FromName(DestinationNode));
 		if (Policy == EMapForgeTravelPolicy::ReadyCheck)
 		{
 			Text = FText::Format(LOCTEXT("OpenReady", "{0}\n(whole party, ready check)"), Text);
@@ -137,8 +135,8 @@ void AMapForgePortal::BeginPlay()
 {
 	Super::BeginPlay();
 	UpdateVisuals();
-	// A dedicated server has no one to show prompts to.
-	SetActorTickEnabled(GetNetMode() != NM_DedicatedServer);
+	// The tick only shows the prompt: off on a dedicated server (no one to show it to) and when the game shows its own.
+	SetActorTickEnabled(GetNetMode() != NM_DedicatedServer && UMapForgeSettings::Get().bShowPortalPrompts);
 }
 
 void AMapForgePortal::Tick(float DeltaSeconds)

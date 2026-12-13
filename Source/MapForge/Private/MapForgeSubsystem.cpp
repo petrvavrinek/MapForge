@@ -870,9 +870,14 @@ const FMapForgeRolledLink* UMapForgeSubsystem::FindLink(FName FromNode, FName Fr
 
 bool UMapForgeSubsystem::AreLinkConditionsMet(const FMapForgeRolledLink& Link, const APlayerController* Instigator, FString* OutReason) const
 {
+	return AreConditionsMet(Link.Conditions, Link.FromNode, Instigator, OutReason);
+}
+
+bool UMapForgeSubsystem::AreConditionsMet(TConstArrayView<FInstancedStruct> Conditions, FName WorldNode, const APlayerController* Instigator, FString* OutReason) const
+{
 	FMapForgeConditionContext Context;
 	Context.Subsystem = this;
-	Context.FromNode = Link.FromNode;
+	Context.FromNode = WorldNode;
 	Context.Instigator = Instigator;
 	if (const UWorld* World = GetWorld())
 	{
@@ -885,7 +890,7 @@ bool UMapForgeSubsystem::AreLinkConditionsMet(const FMapForgeRolledLink& Link, c
 		}
 	}
 	bool bMet = true;
-	for (const FInstancedStruct& Item : Link.Conditions)
+	for (const FInstancedStruct& Item : Conditions)
 	{
 		const FMapForgeLinkCondition* Condition = Item.GetPtr<FMapForgeLinkCondition>();
 		if (Condition && !Condition->IsMet(Context))

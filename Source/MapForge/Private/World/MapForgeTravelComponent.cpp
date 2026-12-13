@@ -2,7 +2,6 @@
 
 #include "Blueprint/UserWidget.h"
 #include "Camera/PlayerCameraManager.h"
-#include "Components/InputComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -208,27 +207,8 @@ APlayerController* UMapForgeTravelComponent::GetPlayerController() const
 	return Cast<APlayerController>(GetOwner());
 }
 
-void UMapForgeTravelComponent::BeginPlay()
-{
-	Super::BeginPlay();
-	APlayerController* PC = GetPlayerController();
-	const FKey Key = UMapForgeSettings::Get().FallbackInteractKey;
-	if (PC && PC->IsLocalPlayerController() && Key.IsValid())
-	{
-		FallbackInput = NewObject<UInputComponent>(PC, TEXT("MapForgeFallbackInput"), RF_Transient);
-		FallbackInput->bBlockInput = false;
-		FallbackInput->BindKey(Key, IE_Pressed, this, &UMapForgeTravelComponent::OnFallbackInteractKey);
-		PC->PushInputComponent(FallbackInput);
-	}
-}
-
 void UMapForgeTravelComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (APlayerController* PC = GetPlayerController(); PC && FallbackInput)
-	{
-		PC->PopInputComponent(FallbackInput);
-	}
-	FallbackInput = nullptr;
 	if (LoadingWidget)
 	{
 		LoadingWidget->RemoveFromParent();
@@ -251,16 +231,6 @@ void UMapForgeTravelComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Using portals (local player)
-
-void UMapForgeTravelComponent::OnFallbackInteractKey()
-{
-	if (bReadyCheckPending)
-	{
-		AnswerReadyCheck(true);
-		return;
-	}
-	UseNearestPortal();
-}
 
 AMapForgePortal* UMapForgeTravelComponent::FindNearestPortalInRange() const
 {
@@ -403,9 +373,7 @@ void UMapForgeTravelComponent::ServerAnswerReadyCheck_Implementation(bool bAccep
 void UMapForgeTravelComponent::ClientReadyCheckPrompt_Implementation(const FString& Prompt, float TimeoutSeconds)
 {
 	bReadyCheckPending = true;
-	const FKey Key = UMapForgeSettings::Get().FallbackInteractKey;
-	ShowMessage(FText::Format(LOCTEXT("ReadyCheck", "Ready check: {0} Press {1} to accept (console: MapForge.Ready 0 declines)."),
-		FText::FromString(Prompt), Key.IsValid() ? Key.GetDisplayName() : LOCTEXT("ReadyConsole", "MapForge.Ready")));
+	UE_VLOG_UELOG(GetOwner(), LogMapForge, Log, TEXT("%s: ready check: %s"), *GetNameSafe(GetOwner()), *Prompt);
 	OnReadyCheckPrompt.Broadcast(FText::FromString(Prompt), TimeoutSeconds);
 }
 
@@ -970,10 +938,6 @@ void UMapForgeTravelComponent::ShowMessage(const FText& Message)
 	}
 	UE_VLOG_UELOG(GetOwner(), LogMapForge, Log, TEXT("%s: %s"), *GetNameSafe(GetOwner()), *Message.ToString());
 	OnTravelMessage.Broadcast(Message);
-	if (GEngine)
-	{
-		GEngine->AddOnScreenDebugMessage(INDEX_NONE, 4.f, FColor::Orange, Message.ToString());
-	}
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

@@ -9,26 +9,40 @@ sidebar_position: 3
 
 The [Portals realizer](../realization/realizers.md#portals) spawns an `AMapForgePortal` for every portal in the layout, on the server, with the theme's `MapForge.Theme.Portal` mesh (or a placeholder pad). Portals replicate, so clients see the destination and state the server decided.
 
-| State      | Meaning                                                                                        |
-| ---------- | ---------------------------------------------------------------------------------------------- |
-| **Open**   | Linked, and every condition is met.                                                            |
-| **Locked** | Linked, but a condition is not met. The prompt shows why (for example "Requires BossCleared"). |
-| **Sealed** | No link in the rolled world: leads nowhere.                                                    |
+| State      | Meaning                                                                                              |
+| ---------- | ---------------------------------------------------------------------------------------------------- |
+| **Open**   | Linked, and every condition is met.                                                                  |
+| **Locked** | Linked, but a condition is not met. The locked reason says why (for example "Requires BossCleared"). |
+| **Sealed** | No link in the rolled world: leads nowhere.                                                          |
 
-Players use a portal with the **interact key**; there is no walk-in trigger. Local players in range (*Portal Use Radius*, 400 cm) see a prompt.
+There is no walk-in trigger: the game decides how players use a portal. MapForge binds no input and shows no UI of its own.
 
-### Hooking up your interact input
+### Hooking up your input and UI
 
 Every player controller in a MapForge session gets a `UMapForgeTravelComponent`. Route your game's interact action to it:
 
 ```cpp
 if (UMapForgeTravelComponent* Travel = PlayerController->FindComponentByClass<UMapForgeTravelComponent>())
 {
-    Travel->UseNearestPortal();
+    if (Travel->IsReadyCheckPending())
+    {
+        Travel->AnswerReadyCheck(true);
+    }
+    else
+    {
+        Travel->UseNearestPortal(); // Or FindNearestPortalInRange() + UsePortal(Portal).
+    }
 }
 ```
 
-If your game does not, set *Fallback Interact Key* in the [settings](../tools/settings.md) and MapForge binds it on local player controllers.
+| For your UI                                    | API                                                                                                      |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Which portal the player stands at              | `FindNearestPortalInRange()` (within *Portal Use Radius*, 400 cm), `AMapForgePortal::IsInUseRange(Pawn)` |
+| What it leads to, or why it is locked          | `AMapForgePortal::GetPromptText()`, `GetPortalState()`, `GetPolicy()`                                    |
+| Refused portals, failed travels, cancellations | `OnTravelMessage` (owning client)                                                                        |
+| Ready checks                                   | `OnReadyCheckPrompt` (owning client), answer with `AnswerReadyCheck`                                     |
+
+For quick tests, *Show Portal Prompts* in the [settings](../tools/settings.md) shows the prompt text above portals. The demo levels use `AMapForgeExampleGameMode`, whose `AMapForgeExamplePlayerController` binds E and prints the messages on screen: a starting point for your own controller.
 
 ## What happens on travel
 

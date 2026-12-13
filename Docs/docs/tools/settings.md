@@ -19,15 +19,15 @@ sidebar_position: 4
 
 ## Travel
 
-| Setting                     | Default | Description                                                                                                                                                |
-| --------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Loading Screen Widget       |         | Shown while travelling. Empty = a plain black screen with "Loading...". Any UMG widget class works.                                                        |
-| Fade Seconds                | 0.35    | Fade to and from black.                                                                                                                                    |
-| Travel Timeout Seconds      | 30      | A travel whose destination is not ready by then is cancelled; the player stays where they were.                                                            |
-| Portal Use Radius           | 400 cm  | How close a pawn must be to use a portal.                                                                                                                  |
-| Fallback Interact Key       |         | Key that uses the nearest portal, for games that do not route their own interact input to `UMapForgeTravelComponent::UseNearestPortal`. None = no binding. |
-| Ready Check Timeout Seconds | 30      | Time players have to answer a ready check.                                                                                                                 |
-| Prewarm Radius              | 3000 cm | A local player this close to a portal starts loading the destination's theme assets. 0 = off.                                                              |
+| Setting                     | Default | Description                                                                                                                                    |
+| --------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Loading Screen Widget       |         | Shown while travelling. Empty = a plain black screen with "Loading...". Any UMG widget class works.                                            |
+| Fade Seconds                | 0.35    | Fade to and from black.                                                                                                                        |
+| Travel Timeout Seconds      | 30      | A travel whose destination is not ready by then is cancelled; the player stays where they were.                                                |
+| Portal Use Radius           | 400 cm  | How close a pawn must be to use a portal.                                                                                                      |
+| Show Portal Prompts         | false   | Portals show their state (destination, locked reason, sealed) as world text to local players in range. Off when the game shows its own prompt. |
+| Ready Check Timeout Seconds | 30      | Time players have to answer a ready check.                                                                                                     |
+| Prewarm Radius              | 3000 cm | A local player this close to a portal starts loading the destination's theme assets. 0 = off.                                                  |
 
 ## Networking
 
@@ -43,5 +43,5 @@ sidebar_position: 4
 [/Script/MapForge.MapForgeSettings]
 MaxLiveInstances=6
 DormantTimeoutSeconds=120.0
-FallbackInteractKey=E
+bShowPortalPrompts=True
 ```

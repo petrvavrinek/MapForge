@@ -623,6 +623,12 @@ def add_lights(eas):
         eas.spawn_actor_from_class(unreal.SkyAtmosphere, unreal.Vector(0.0, 0.0, 0.0))
 
 
+def use_example_game_mode():
+    """Demo levels play with the example controller: MapForge binds no input, the example game shows how a game routes its own."""
+    world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    world.get_world_settings().set_editor_property("default_game_mode", unreal.MapForgeExampleGameMode)
+
+
 def build_world_level(world):
     les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     if eal.does_asset_exist(WORLD_LEVEL_PATH):
@@ -651,6 +657,7 @@ def build_world_level(world):
         floor.static_mesh_component.set_static_mesh(unreal.load_asset("/Engine/BasicShapes/Plane"))
         floor.set_actor_scale3d(unreal.Vector(20.0, 20.0, 1.0))
 
+    use_example_game_mode()
     if not les.save_current_level():
         raise RuntimeError("Could not save " + WORLD_LEVEL_PATH)
 
