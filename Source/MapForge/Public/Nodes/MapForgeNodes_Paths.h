@@ -58,6 +58,7 @@ struct MAPFORGE_API FMapForgePathWidth
 /**
  * Routes every Graph edge with A* over a cost field (slope, cost masks, region costs, boundary).
  * Wider path types route first; later routes reuse their cells, and the shared stretches are emitted only once.
+ * Routes pass beside POIs whose rule has Beside Road set, with a short branch path leading in.
  */
 UCLASS(meta = (DisplayName = "Route Paths", MapForgeCategory = "Paths"))
 class MAPFORGE_API UMapForgeNode_RoutePaths : public UMapForgeNode

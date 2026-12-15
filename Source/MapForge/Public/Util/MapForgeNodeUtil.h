@@ -83,4 +83,7 @@ namespace UE::MapForge::NodeUtil
 
 	/** Distance from P to the POI's footprint (0 inside). */
 	MAPFORGE_API double DistanceToFootprint(const FMapPOI& POI, const FVector2D& P);
+
+	/** Distance from P to the edge of the POI's footprint, negative inside. */
+	MAPFORGE_API double SignedDistanceToFootprint(const FMapPOI& POI, const FVector2D& P);
 }

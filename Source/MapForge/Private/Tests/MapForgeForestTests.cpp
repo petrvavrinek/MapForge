@@ -8,6 +8,7 @@
 #include "Nodes/MapForgeNodes_Paths.h"
 #include "Nodes/MapForgeNodes_Regions.h"
 #include "Nodes/MapForgeNodes_Subgraph.h"
+#include "Nodes/MapForgeNodes_Topology.h"
 #include "Misc/AutomationTest.h"
 #include "UObject/Package.h"
 #include "UObject/StrongObjectPtr.h"
@@ -716,6 +717,10 @@ bool FMapForgePathJunctionsTest::RunTest(const FString& Parameters)
 			}
 			++Junctions;
 			const FVector2D Pos = NodeUtil::Pos2D(A.Transform);
+			if (L.POIs.ContainsByPredicate([&Pos](const FMapPOI& POI) { return NodeUtil::DistanceToFootprint(POI, Pos) <= 1.0; }))
+			{
+				continue; // Roads that met inside a POI now stop at its edge (Clip Paths To POIs).
+			}
 			int32 OnRoads = 0;
 			for (const FMapPath* Q : Roads)
 			{
@@ -779,7 +784,7 @@ bool FMapForgeGroundAndClearanceTest::RunTest(const FString& Parameters)
 			{
 				for (const FMapPOI& POI : L.POIs)
 				{
-					const double D = NodeUtil::DistanceToFootprint(POI, Pt.Pos);
+					const double D = NodeUtil::SignedDistanceToFootprint(POI, Pt.Pos);
 					if (D < -Clip->EndInset - 1.0)
 					{
 						++Intruding;
@@ -790,6 +795,104 @@ bool FMapForgeGroundAndClearanceTest::RunTest(const FString& Parameters)
 			}
 		}
 		TestEqual(FString::Printf(TEXT("Seed %d: roads and trails stop at POI edges"), Seed), Intruding, 0);
+	}
+	return true;
+}
+
+/** With Beside Road, roads pass every POI outside its footprint, a path still leads up to each POI, and the road network stays in one piece. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMapForgeBesideRoadTest, "MapForge.Layout.Forest.BesideRoad", UE::MapForge::ForestTests::TestFlags)
+bool FMapForgeBesideRoadTest::RunTest(const FString& Parameters)
+{
+	using namespace UE::MapForge;
+	using namespace UE::MapForge::ForestTests;
+
+	TStrongObjectPtr<UMapForgeGraph> Graph;
+	CompileForest(*this, Graph);
+	UMapForgeNode_PlacePOIs* Place = Graph ? Cast<UMapForgeNode_PlacePOIs>(Graph->FindNodeByName(TEXT("POIs"))) : nullptr;
+	const UMapForgeNode_ClipPathsToPOIs* Clip = Graph ? Cast<UMapForgeNode_ClipPathsToPOIs>(Graph->FindNodeByName(TEXT("ClipPOIs"))) : nullptr;
+	if (!TestNotNull(TEXT("Forest graph has the POIs node"), Place) || !TestNotNull(TEXT("Forest graph has the ClipPOIs node"), Clip))
+	{
+		return false;
+	}
+	for (const bool bBeside : { false, true })
+	{
+		for (FMapForgePOIRule& Rule : Place->Rules) { Rule.bBesideRoad = bBeside; }
+		TArray<FMapForgeDiagnostic> Diagnostics;
+		const TSharedPtr<const FMapForgeCompiledGraph> Compiled = Graph->Compile(Diagnostics);
+		int32 Interrupted = 0, Intruding = 0, Unconnected = 0, Pieces = 0, POIs = 0;
+		for (int32 Seed = 1; Seed <= 6; ++Seed)
+		{
+			const FMapForgeGenerateResult Result = RunForest(Compiled, Seed, true, 100000.0);
+			if (!TestTrue(FString::Printf(TEXT("Seed %d generates"), Seed), Result.IsSuccess()))
+			{
+				continue;
+			}
+			TArray<const FMapPath*> Roads;
+			for (const FMapPath& Path : Result.Layout.Paths)
+			{
+				if (NodeUtil::PassesTagFilter(Path.Type, Clip->Types, FGameplayTagContainer())) { Roads.Add(&Path); }
+			}
+			for (const FMapPOI& POI : Result.Layout.POIs)
+			{
+				++POIs;
+				int32 Ends = 0;
+				double Deepest = 0.0;
+				for (const FMapPath* Road : Roads)
+				{
+					TArray<FVector2D> Line;
+					for (const FMapPathPoint& Pt : Road->Points) { Line.Add(Pt.Pos); }
+					Deepest = FMath::Min(Deepest, Geometry::DistanceToPolyline(Line, NodeUtil::Pos2D(POI.Transform)) - POI.Footprint.Radius);
+					for (const FVector2D& End : { Line[0], Line.Last() }) { Ends += NodeUtil::SignedDistanceToFootprint(POI, End) <= 1.0 ? 1 : 0; }
+				}
+				// Two or more roads ending at the footprint = the POI sits in the middle of a route.
+				Interrupted += Ends > 1 ? 1 : 0;
+				Unconnected += Ends == 0 ? 1 : 0;
+				Intruding += Deepest < -Clip->EndInset - 1.0 ? 1 : 0;
+			}
+
+			// Flood the network over touching roads.
+			TArray<int32> Piece;
+			Piece.Init(INDEX_NONE, Roads.Num());
+			for (int32 Start = 0; Start < Roads.Num(); ++Start)
+			{
+				if (Piece[Start] != INDEX_NONE) { continue; }
+				++Pieces;
+				TArray<int32> Queue = { Start };
+				Piece[Start] = Start;
+				while (Queue.Num() > 0)
+				{
+					const int32 A = Queue.Pop();
+					for (int32 B = 0; B < Roads.Num(); ++B)
+					{
+						if (Piece[B] != INDEX_NONE) { continue; }
+						auto Touches = [](const FMapPath& X, const FMapPath& Y)
+						{
+							TArray<FVector2D> Line;
+							for (const FMapPathPoint& Pt : Y.Points) { Line.Add(Pt.Pos); }
+							return Geometry::DistanceToPolyline(Line, X.Points[0].Pos) <= 1.0 || Geometry::DistanceToPolyline(Line, X.Points.Last().Pos) <= 1.0;
+						};
+						if (Touches(*Roads[A], *Roads[B]) || Touches(*Roads[B], *Roads[A]))
+						{
+							Piece[B] = Start;
+							Queue.Add(B);
+						}
+					}
+				}
+			}
+		}
+		AddInfo(FString::Printf(TEXT("Beside road %d: %d POIs, %d interrupt a route, %d entered by a road, %d without a path, %d road networks on 6 maps"),
+			bBeside, POIs, Interrupted, Intruding, Unconnected, Pieces));
+		if (bBeside)
+		{
+			TestEqual(TEXT("No POI interrupts a route"), Interrupted, 0);
+			TestEqual(TEXT("No road enters a POI"), Intruding, 0);
+			TestEqual(TEXT("A path leads up to every POI"), Unconnected, 0);
+			TestEqual(TEXT("One road network per map"), Pieces, 6);
+		}
+		else
+		{
+			TestTrue(TEXT("Without the option some POI interrupts a route (the test sees the problem)"), Interrupted > 0);
+		}
 	}
 	return true;
 }

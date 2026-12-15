@@ -71,6 +71,9 @@ One POI rule of Place POIs.
 | Boundary Margin           | float                   | 1500    | Gap between the footprint and the organic boundary or a cave wall, cm.                                                   |
 | Entry Band Min            | float                   | 0       | Progression band: distance from the entry as a fraction of the farthest boundary point (0 = at the entry, 1 = farthest). |
 | Entry Band Max            | float                   | 1       |                                                                                                                          |
+| Beside Road               | bool                    | false   | Roads that continue to another POI or portal pass beside this one instead of running through it, and a short branch path leads in. The POI itself does not move. Off = roads run to the POI's centre, so a POI in the middle of a route interrupts it. |
+| Road Gap Min              | float                   | 200     | Smallest gap between the footprint and the edge of a passing road, cm. No road comes closer unless there is no other way. |
+| Road Gap Max              | float                   | 800     | Largest gap between the footprint and the edge of the passing road where the branch path starts, cm (seeded per POI).    |
 | Content Pool              | array of FMapPOIContent |         | Prefabs to pick from (seeded). Empty = resolved by the Theme through ContentTag.                                         |
 | Content Tag               | tag                     |         | Theme key used when ContentPool is empty. Empty = Type.                                                                  |
 | Anchors                   | array of POIAnchorSpec  |         | Anchors placed relative to each POI by the POI Anchors node (camp centre, boss arena...).                                |

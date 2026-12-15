@@ -139,6 +139,22 @@ struct MAPFORGE_API FMapForgePOIRule
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|POI", meta = (ClampMin = "0", ClampMax = "1"))
 	float EntryBandMax = 1.f;
 
+	/**
+	 * Roads that continue to another POI or portal pass beside this one instead of running through it, and a short branch path leads in.
+	 * The POI itself does not move; Route Paths places the road.
+	 * Off = roads run to the POI's centre, so a POI in the middle of a route interrupts it.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|POI")
+	bool bBesideRoad = false;
+
+	/** Smallest gap between the footprint and the edge of a passing road, cm. No road comes closer unless there is no other way. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|POI", meta = (ClampMin = "0", EditCondition = "bBesideRoad"))
+	float RoadGapMin = 200.f;
+
+	/** Largest gap between the footprint and the edge of the passing road where the branch path starts, cm (seeded per POI). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|POI", meta = (ClampMin = "0", EditCondition = "bBesideRoad"))
+	float RoadGapMax = 800.f;
+
 	/** Prefabs to pick from (seeded). Empty = resolved by the Theme through ContentTag. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|POI")
 	TArray<FMapPOIContent> ContentPool;

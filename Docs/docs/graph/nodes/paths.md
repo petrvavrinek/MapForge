@@ -13,7 +13,7 @@ Numeric settings can be bound to a graph parameter, so Map Types and world nodes
 
 ## Route Paths
 
-Routes every Graph edge with A* over a cost field (slope, cost masks, region costs, boundary). Wider path types route first; later routes reuse their cells, and the shared stretches are emitted only once.
+Routes every Graph edge with A* over a cost field (slope, cost masks, region costs, boundary). Wider path types route first; later routes reuse their cells, and the shared stretches are emitted only once. Routes pass beside POIs whose rule has [Beside Road](topology-and-pois.md#poi-rule) set, with a short branch path leading in.
 
 **Inputs:** `Graph` (Graph), `Domain` (Domain), `HeightField` (HeightField), `Regions` (Regions, optional), `CostMasks` (Mask, optional)  
 **Outputs:** `Paths` (Paths), `CostMask` (Mask)

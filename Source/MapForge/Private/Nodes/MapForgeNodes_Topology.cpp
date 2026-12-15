@@ -409,6 +409,10 @@ EMapForgeNodeResult UMapForgeNode_PlacePOIs::Execute(FMapForgeNodeContext& Ctx) 
 				POI.Content.ThemeKey = Rule.ContentTag.IsValid() ? Rule.ContentTag : Rule.Type;
 			}
 			Out->PendingAnchors.Add(Rule.Anchors);
+			FMapForgeRoadside& Roadside = Out->Roadsides.AddDefaulted_GetRef();
+			Roadside.bBesideRoad = Rule.bBesideRoad;
+			Roadside.GapMin = FMath::Max(Rule.RoadGapMin, 0.f);
+			Roadside.GapMax = FMath::Max(Rule.RoadGapMax, Roadside.GapMin);
 			++Placed;
 		}
 
@@ -467,9 +471,15 @@ EMapForgeNodeResult UMapForgeNode_Connect::Execute(FMapForgeNodeContext& Ctx) co
 	}
 	if (POIs)
 	{
-		for (const FMapPOI& POI : POIs->POIs)
+		for (int32 PoiIndex = 0; PoiIndex < POIs->POIs.Num(); ++PoiIndex)
 		{
+			const FMapPOI& POI = POIs->POIs[PoiIndex];
 			FMapForgeGraphData::FNode& N = Nodes.AddDefaulted_GetRef();
+			if (POIs->Roadsides.IsValidIndex(PoiIndex))
+			{
+				N.Roadside = POIs->Roadsides[PoiIndex];
+				N.SpurType = BranchEdgeType;
+			}
 			N.Id = POI.Id;
 			N.Position = NodeUtil::Pos2D(POI.Transform);
 			N.Radius = float(NodeUtil::FootprintRadius(POI.Footprint));

@@ -123,6 +123,15 @@ struct MAPFORGE_API FMapForgeRegionsData final : FMapForgePinData
 	TArray<FMapRegion> Regions;
 };
 
+/** Keeps through roads beside a POI instead of running them through it. */
+struct FMapForgeRoadside
+{
+	bool bBesideRoad = false;
+	/** Gap between the footprint and the edge of a passing road, cm. */
+	float GapMin = 0.f;
+	float GapMax = 0.f;
+};
+
 struct MAPFORGE_API FMapForgeGraphData final : FMapForgePinData
 {
 	MAPFORGE_PIN_DATA_TYPE(Graph)
@@ -137,6 +146,10 @@ struct MAPFORGE_API FMapForgeGraphData final : FMapForgePinData
 		bool bIsPortal = false;
 		/** Portal slot key, None for POIs. */
 		FName PortalKey;
+		/** Where through roads pass this POI (see FMapForgePOIRule::bBesideRoad). */
+		FMapForgeRoadside Roadside;
+		/** Type of the short path that leads from a passing road to the POI. */
+		FGameplayTag SpurType;
 	};
 
 	struct FEdge
@@ -200,6 +213,9 @@ struct MAPFORGE_API FMapForgePOIsData final : FMapForgePinData
 
 	/** Anchors declared by the POI rules, parallel to POIs (or empty). Consumed by POI Anchors. */
 	TArray<TArray<FMapForgePOIAnchorSpec>> PendingAnchors;
+
+	/** Road placement declared by the POI rules, parallel to POIs (or empty). Read by Connect. */
+	TArray<FMapForgeRoadside> Roadsides;
 };
 
 struct MAPFORGE_API FMapForgePortalsData final : FMapForgePinData

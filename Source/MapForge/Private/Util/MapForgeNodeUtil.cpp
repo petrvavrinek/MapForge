@@ -146,18 +146,20 @@ double UE::MapForge::NodeUtil::FootprintRadius(const FMapFootprint& Footprint)
 
 double UE::MapForge::NodeUtil::DistanceToFootprint(const FMapPOI& POI, const FVector2D& P)
 {
+	return FMath::Max(SignedDistanceToFootprint(POI, P), 0.0);
+}
+
+double UE::MapForge::NodeUtil::SignedDistanceToFootprint(const FMapPOI& POI, const FVector2D& P)
+{
 	const FMapFootprint& F = POI.Footprint;
 	if (F.Shape == EMapFootprintShape::Circle || F.Polygon.Num() < 3)
 	{
-		return FMath::Max(FVector2D::Distance(Pos2D(POI.Transform), P) - F.Radius, 0.0);
+		return FVector2D::Distance(Pos2D(POI.Transform), P) - F.Radius;
 	}
 	const FVector Local3 = POI.Transform.InverseTransformPosition(FVector(P.X, P.Y, POI.Transform.GetLocation().Z));
 	const FVector2D Local(Local3.X, Local3.Y);
-	if (Geometry::IsPointInPolygon(F.Polygon, Local))
-	{
-		return 0.0;
-	}
-	return Geometry::DistanceToPolyline(F.Polygon, Local, true);
+	const double Distance = Geometry::DistanceToPolyline(F.Polygon, Local, true);
+	return Geometry::IsPointInPolygon(F.Polygon, Local) ? -Distance : Distance;
 }
 
 double UE::MapForge::NodeUtil::LowestShoreHeight(TConstArrayView<FVector2D> Outline, TConstArrayView<FPathShape> Rivers, double Step, double RiverMargin, TFunctionRef<double(const FVector2D&)> Height)

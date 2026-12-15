@@ -56,6 +56,97 @@ namespace UE::MapForge::PathNodes
 		}
 		return FIntPoint(INDEX_NONE, INDEX_NONE);
 	}
+
+	/** Added to the cost of cells in and right around a POI that roads pass beside: a route crosses them only if there is no other way. */
+	constexpr float RoadsideKeepOutCost = 1000.f;
+
+	/**
+	 * POIs with a Roadside: makes their surroundings expensive in Cost and moves the meeting point of those on a through route out to the road.
+	 * The meeting point lies on the side the neighbours are on, at a seeded gap from the footprint, so the road passes without a big detour.
+	 * Returns the node indices whose meeting point moved (they need a branch path to the POI itself).
+	 */
+	TArray<int32> PlaceRoadsides(FMapForgeNodeContext& Ctx, const FMapForgeGraphData& Graph, const FMapForgeGrid& Grid, TArray<float>& Cost,
+		TFunctionRef<float(const FGameplayTag&)> WidthOf, TArray<FVector2D>& MeetingPoints)
+	{
+		TArray<int32> Moved;
+		float WidestRoad = 0.f;
+		for (const FMapForgeGraphData::FEdge& Edge : Graph.Edges) { WidestRoad = FMath::Max(WidestRoad, WidthOf(Edge.Type)); }
+
+		auto ForCellsAround = [&Grid](const FVector2D& Center, double Radius, TFunctionRef<void(int32, const FVector2D&, double)> Visit)
+		{
+			const FIntPoint C = Grid.NearestCell(Center);
+			const int32 Reach = FMath::CeilToInt32(Radius / Grid.CellSize) + 1;
+			for (int32 Y = FMath::Max(C.Y - Reach, 0); Y <= FMath::Min(C.Y + Reach, Grid.SizeY - 1); ++Y)
+			{
+				for (int32 X = FMath::Max(C.X - Reach, 0); X <= FMath::Min(C.X + Reach, Grid.SizeX - 1); ++X)
+				{
+					const FVector2D P = Grid.Position(X, Y);
+					const double Distance = FVector2D::Distance(P, Center);
+					if (Distance <= Radius) { Visit(Grid.Index(X, Y), P, Distance); }
+				}
+			}
+		};
+
+		// Distance from the POI's centre that a road's centreline keeps.
+		auto KeepOut = [WidestRoad](const FMapForgeGraphData::FNode& Node) { return double(Node.Radius) + Node.Roadside.GapMin + WidestRoad * 0.5; };
+		for (const FMapForgeGraphData::FNode& Node : Graph.Nodes)
+		{
+			if (Node.Roadside.bBesideRoad)
+			{
+				ForCellsAround(Node.Position, KeepOut(Node), [&Cost](int32 I, const FVector2D&, double)
+				{
+					if (Cost[I] >= 0.f && Cost[I] < RoadsideKeepOutCost) { Cost[I] += RoadsideKeepOutCost; }
+				});
+			}
+		}
+
+		for (int32 N = 0; N < Graph.Nodes.Num(); ++N)
+		{
+			const FMapForgeGraphData::FNode& Node = Graph.Nodes[N];
+			if (!Node.Roadside.bBesideRoad)
+			{
+				continue;
+			}
+			TArray<FVector2D> Neighbours;
+			for (const FMapForgeGraphData::FEdge& Edge : Graph.Edges)
+			{
+				if (const FMapForgeGraphData::FNode* Other = Edge.From == Node.Id ? Graph.FindNode(Edge.To) : (Edge.To == Node.Id ? Graph.FindNode(Edge.From) : nullptr))
+				{
+					Neighbours.Add(Other->Position);
+				}
+			}
+			if (Neighbours.Num() < 2)
+			{
+				continue; // The end of a path: nothing passes, the path leads straight to the POI.
+			}
+			const double Keep = KeepOut(Node);
+			const double Wanted = Keep + Ctx.GetRandom().GetFraction() * (Node.Roadside.GapMax - Node.Roadside.GapMin);
+			double BestScore = UE_BIG_NUMBER;
+			ForCellsAround(Node.Position, Wanted + Grid.CellSize, [&](int32 I, const FVector2D& P, double Distance)
+			{
+				if (Cost[I] < 0.f || Cost[I] >= RoadsideKeepOutCost || Distance <= Keep || Distance < Wanted - Grid.CellSize)
+				{
+					return;
+				}
+				double Score = double(Cost[I]) * Grid.CellSize; // Prefer easy ground (a road, not a slope) over a few metres of detour.
+				for (const FVector2D& Neighbour : Neighbours) { Score += FVector2D::Distance(P, Neighbour); }
+				if (Score < BestScore)
+				{
+					BestScore = Score;
+					MeetingPoints[N] = P;
+				}
+			});
+			if (BestScore < UE_BIG_NUMBER)
+			{
+				Moved.Add(N);
+			}
+			else
+			{
+				Ctx.Warning(FString::Printf(TEXT("No room for a road beside POI %s: the road runs to its centre."), *Node.Id.ToString()));
+			}
+		}
+		return Moved;
+	}
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -219,38 +310,28 @@ EMapForgeNodeResult UMapForgeNode_RoutePaths::Execute(FMapForgeNodeContext& Ctx)
 		return LA != LB ? LA < LB : A < B;
 	});
 
+	// Where the routes meet each graph node: its own position, or a point beside the POI for a road that passes it.
+	TArray<FVector2D> MeetingPoints;
+	for (const FMapForgeGraphData::FNode& Node : GraphData->Nodes) { MeetingPoints.Add(Node.Position); }
+	const TArray<int32> PassedPOIs = PathNodes::PlaceRoadsides(Ctx, *GraphData, Grid, Cost, WidthOf, MeetingPoints);
+
 	TArray<int32> Owner;
 	Owner.Init(INDEX_NONE, Grid.Num());
 	TSharedRef<FMapForgePathsData> Out = MakeShared<FMapForgePathsData>();
 	int32 NumFailed = 0;
 
-	for (const int32 EdgeIndex : Order)
+	auto RouteEdge = [&](const FMapForgeGraphData::FEdge& Edge, const FVector2D& FromPos, const FVector2D& ToPos, int32 PathOwner)
 	{
-		if (Ctx.IsCancelled())
-		{
-			return EMapForgeNodeResult::Error;
-		}
-
-		const FMapForgeGraphData::FEdge& Edge = GraphData->Edges[EdgeIndex];
-		const FMapForgeGraphData::FNode* From = GraphData->FindNode(Edge.From);
-		const FMapForgeGraphData::FNode* To = GraphData->FindNode(Edge.To);
-		if (!From || !To)
-		{
-			Ctx.Error(TEXT("Graph edge references a missing node."));
-			return EMapForgeNodeResult::Error;
-		}
-
-		const FIntPoint Start = PathNodes::NearestWalkable(Grid, Cost, From->Position);
-		const FIntPoint Goal = PathNodes::NearestWalkable(Grid, Cost, To->Position);
+		const FIntPoint Start = PathNodes::NearestWalkable(Grid, Cost, FromPos);
+		const FIntPoint Goal = PathNodes::NearestWalkable(Grid, Cost, ToPos);
 		TArray<FIntPoint> Cells;
 		if (Start.X == INDEX_NONE || Goal.X == INDEX_NONE || !Pathfinding::FindPath(Grid.SizeX, Grid.SizeY, Cost, Start, Goal, Cells))
 		{
 			++NumFailed;
 			Ctx.Warning(FString::Printf(TEXT("No route between %s and %s."), *Edge.From.ToString(), *Edge.To.ToString()));
-			continue;
+			return;
 		}
 
-		const int32 PathOwner = EdgeIndex;
 		const float W = WidthOf(Edge.Type);
 		auto EmitRun = [&](int32 First, int32 Last)
 		{
@@ -267,7 +348,7 @@ EMapForgeNodeResult UMapForgeNode_RoutePaths::Execute(FMapForgeNodeContext& Ctx)
 			for (int32 I = First; I <= Last; ++I)
 			{
 				FMapPathPoint& Pt = Path.Points.AddDefaulted_GetRef();
-				Pt.Pos = I == 0 ? From->Position : (I == Cells.Num() - 1 ? To->Position : Grid.Position(Cells[I].X, Cells[I].Y));
+				Pt.Pos = I == 0 ? FromPos : (I == Cells.Num() - 1 ? ToPos : Grid.Position(Cells[I].X, Cells[I].Y));
 				Pt.Width = W;
 			}
 		};
@@ -304,6 +385,34 @@ EMapForgeNodeResult UMapForgeNode_RoutePaths::Execute(FMapForgeNodeContext& Ctx)
 			}
 			Cost[I] = float(FMath::Max(1.0, Cost[I] * Reuse));
 		}
+	};
+
+	for (const int32 EdgeIndex : Order)
+	{
+		if (Ctx.IsCancelled())
+		{
+			return EMapForgeNodeResult::Error;
+		}
+		const FMapForgeGraphData::FEdge& Edge = GraphData->Edges[EdgeIndex];
+		const FMapForgeGraphData::FNode* From = GraphData->FindNode(Edge.From);
+		const FMapForgeGraphData::FNode* To = GraphData->FindNode(Edge.To);
+		if (!From || !To)
+		{
+			Ctx.Error(TEXT("Graph edge references a missing node."));
+			return EMapForgeNodeResult::Error;
+		}
+		RouteEdge(Edge, MeetingPoints[From - GraphData->Nodes.GetData()], MeetingPoints[To - GraphData->Nodes.GetData()], EdgeIndex);
+	}
+
+	// A short branch path leads from the passing road into each POI beside it.
+	for (const int32 NodeIndex : PassedPOIs)
+	{
+		const FMapForgeGraphData::FNode& Node = GraphData->Nodes[NodeIndex];
+		FMapForgeGraphData::FEdge Spur;
+		Spur.From = Node.Id;
+		Spur.To = Node.Id;
+		Spur.Type = Node.SpurType;
+		RouteEdge(Spur, MeetingPoints[NodeIndex], Node.Position, GraphData->Edges.Num() + NodeIndex);
 	}
 
 	if (NumFailed > 0)
@@ -1062,14 +1171,14 @@ EMapForgeNodeResult UMapForgeNode_ClipPathsToPOIs::Execute(FMapForgeNodeContext&
 			const FVector2D EndPos = bEnd ? Points.Last().Pos : Points[0].Pos;
 			const FMapPOI* POI = POIs->POIs.FindByPredicate([&](const FMapPOI& Candidate)
 			{
-				return !ExcludedPOITypes.HasTag(Candidate.Type) && NodeUtil::DistanceToFootprint(Candidate, EndPos) < -Inset;
+				return !ExcludedPOITypes.HasTag(Candidate.Type) && NodeUtil::SignedDistanceToFootprint(Candidate, EndPos) < -Inset;
 			});
 			if (!POI)
 			{
 				continue;
 			}
 			// Signed distance to the cut line: < 0 = deeper inside the POI than the path may reach.
-			auto Depth = [POI, Inset](const FVector2D& P) { return NodeUtil::DistanceToFootprint(*POI, P) + Inset; };
+			auto Depth = [POI, Inset](const FVector2D& P) { return NodeUtil::SignedDistanceToFootprint(*POI, P) + Inset; };
 			const int32 Num = Points.Num();
 			auto At = [&](int32 K) -> FMapPathPoint& { return Points[bEnd ? Num - 1 - K : K]; };
 			// First point (walking in from the end) that lies outside the cut.
