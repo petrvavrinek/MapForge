@@ -4,7 +4,6 @@
 #include "Components/PrimitiveComponent.h"
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
-#include "Materials/MaterialInstanceDynamic.h"
 #include "MapForgeModule.h"
 #include "Realization/MapForgeCutawayComponent.h"
 #include "Realization/MapForgeInstance.h"
@@ -220,36 +219,7 @@ void UMapForgeRealizer_RoomKit::AddToCutaway(AActor& Actor)
 	TInlineComponentArray<UPrimitiveComponent*> Primitives(&Actor);
 	for (UPrimitiveComponent* Primitive : Primitives)
 	{
-		bool bCut = false;
-		for (int32 Slot = 0; Slot < Primitive->GetNumMaterials(); ++Slot)
-		{
-			UMaterialInterface* Material = Primitive->GetMaterial(Slot);
-			if (!Material || Material->IsA<UMaterialInstanceDynamic>())
-			{
-				continue;
-			}
-			TObjectPtr<UMaterialInstanceDynamic>* Found = CutawayMaterials.Find(Material);
-			if (!Found)
-			{
-				float Unused = 0.f;
-				UMaterialInstanceDynamic* Dynamic = nullptr;
-				if (Material->GetScalarParameterValue(FHashedMaterialParameterInfo(UMapForgeCutawayComponent::RadiusParameter), Unused))
-				{
-					Dynamic = UMaterialInstanceDynamic::Create(Material, this);
-					Cutaway->Materials.Add(Dynamic);
-				}
-				Found = &CutawayMaterials.Add(Material, Dynamic);
-			}
-			if (*Found)
-			{
-				Primitive->SetMaterial(Slot, *Found);
-				bCut = true;
-			}
-		}
-		if (bCut && Primitive->IsCollisionEnabled())
-		{
-			Cutaway->Occluders.Add(Primitive);
-		}
+		Cutaway->AddPrimitive(Primitive);
 	}
 }
 
@@ -359,6 +329,5 @@ void UMapForgeRealizer_RoomKit::ResetPreparedData()
 	bResolved = false;
 	Kit = nullptr;
 	Cutaway = nullptr;
-	CutawayMaterials.Reset();
 	CutawayBounds = FBox2D(ForceInit);
 }

@@ -31,8 +31,24 @@ struct MAPFORGEPCG_API FMapForgePCGExampleMeshes
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|Examples")
 	TObjectPtr<UStaticMesh> Tree;
 
+	/** Overrides the tree mesh's material; none keeps the mesh's own. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|Examples")
 	TObjectPtr<UMaterialInterface> TreeMaterial;
+
+	/** Smallest random scale of a tree. The defaults suit the 1 m engine cone; use about 1 for a real-sized tree mesh. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|Examples")
+	FVector TreeScaleMin = FVector(2.6, 2.6, 6.0);
+
+	/** Largest random scale of a tree (uniform if both scales are uniform). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|Examples")
+	FVector TreeScaleMax = FVector(3.6, 3.6, 9.0);
+
+	/**
+	 * Raises every tree above the ground, cm.
+	 * The default lifts the centre-pivoted engine cone onto the ground; use 0 for a mesh whose pivot is at the base of the trunk.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|Examples")
+	float TreeOffsetZ = 380.f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|Examples")
 	TObjectPtr<UStaticMesh> Rock;

@@ -50,4 +50,6 @@ The cut works through material parameters. A wall material needs:
 | `CutawayHeight`   | Scalar (world Z of the cut plane) |
 | `CutawaySoftness` | Scalar                            |
 
-`M_MapForge_CaveWall` implements them; copy its logic or instance it. A wall material without these parameters is simply not cut. The [Room Kit](room-kits.md) realizer uses the same cut-away for room modules.
+`M_MapForge_CaveWall` implements them; copy its logic or instance it. A wall material without these parameters is simply not cut. The [Room Kit](room-kits.md) realizer uses the same cut-away for room modules. The [PCG Scatter](realizers.md#pcg-scatter) realizer uses it for scattered meshes (trees) whose material has the parameters.
+
+The component also works on its own: add a **MapForge Cutaway** component to any actor (e.g. a tree Blueprint placed by hand) and tick **Collect Owner**. On BeginPlay it takes the owner's primitives whose materials have the parameters, traces those with collision, and limits itself to the owner's bounds grown by its height and the cut radius. Code can add primitives with `AddPrimitive`.

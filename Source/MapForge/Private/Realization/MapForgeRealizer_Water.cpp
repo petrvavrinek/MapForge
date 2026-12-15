@@ -114,8 +114,14 @@ void UMapForgeRealizer_Water::Prepare(FMapForgePrepareContext& Ctx)
 
 	// Lake outlines first: rivers stop where they enter a lake.
 	TArray<TArray<FVector2D>> LakeOutlines;
+	TArray<double> LakeLevels;
+	TArray<NodeUtil::FPathShape> Rivers;
 	for (const FMapPath& Path : Layout.Paths)
 	{
+		if (!Path.bClosed && Path.Points.Num() >= 2 && NodeUtil::PassesTagFilter(Path.Type, RiverTypes, None))
+		{
+			Rivers.Add(NodeUtil::MakePathShape(Path));
+		}
 		if (Path.bClosed && Path.Points.Num() >= 3 && NodeUtil::PassesTagFilter(Path.Type, LakeTypes, None))
 		{
 			TArray<FVector2D>& Outline = LakeOutlines.AddDefaulted_GetRef();
@@ -125,6 +131,33 @@ void UMapForgeRealizer_Water::Prepare(FMapForgePrepareContext& Ctx)
 			}
 		}
 	}
+	for (const TArray<FVector2D>& Outline : LakeOutlines)
+	{
+		LakeLevels.Add(FindLakeLevel(Layout, Outline, RiverTypes));
+	}
+
+	/**
+	 * How far past the water edge the surface reaches towards Direction: to the highest ground within ShoreOverlap.
+	 * Its edge ends up inside the bank, and never hangs over ground falling away behind a narrow bank.
+	 */
+	const auto FindReach = [&Heights, Overlap = FMath::Max<double>(ShoreOverlap, 0.0)](const FVector2D& Edge, const FVector2D& Direction)
+	{
+		const int32 Steps = FMath::Max(1, FMath::CeilToInt32(Overlap / FMath::Max(Heights.Grid.CellSize * 0.5, 1.0)));
+		double Reach = 0.0;
+		double Highest = Heights.Sample(Edge);
+		for (int32 S = 1; S <= Steps; ++S)
+		{
+			const double D = Overlap * S / Steps;
+			const double H = Heights.Sample(Edge + Direction * D);
+			if (H >= Highest)
+			{
+				Highest = H;
+				Reach = D;
+			}
+		}
+		return Reach;
+	};
+	const FBox2D MapBox(Heights.Grid.Origin, Heights.Grid.Position(Heights.Grid.SizeX - 1, Heights.Grid.SizeY - 1));
 
 	for (const FMapPath& Path : Layout.Paths)
 	{
@@ -140,32 +173,165 @@ void UMapForgeRealizer_Water::Prepare(FMapForgePrepareContext& Ctx)
 		TArray<FVector2D> Points;
 		TArray<float> Widths;
 		Realize::ResamplePath(Path, RiverStep, Points, Widths);
-		for (int32 I = 0; I < Points.Num(); ++I)
+		const auto FindLake = [&LakeOutlines](const FVector2D& P)
 		{
-			if (LakeOutlines.ContainsByPredicate([&](const TArray<FVector2D>& Outline) { return Geometry::IsPointInPolygon(Outline, Points[I]); }))
+			return LakeOutlines.IndexOfByPredicate([&P](const TArray<FVector2D>& Outline) { return Geometry::IsPointInPolygon(Outline, P); });
+		};
+		// The lake the river ends in. It may touch that lake (or another one) before: only the last entry counts.
+		const int32 Lake = FindLake(Points.Last());
+		if (Lake != INDEX_NONE)
+		{
+			const TArray<FVector2D>& Outline = LakeOutlines[Lake];
+			int32 Last = Points.Num() - 1;
+			while (Last > 0 && Geometry::IsPointInPolygon(Outline, Points[Last - 1]))
 			{
-				// Keep one sample inside so the ribbon tucks under the lake surface.
-				Points.SetNum(FMath::Min(I + 1, Points.Num()));
-				Widths.SetNum(Points.Num());
-				break;
+				--Last;
 			}
+			// The ribbon tucks under the lake surface: it goes on until its whole end lies inside, however slanted it enters.
+			while (Last + 1 < Points.Num() && Geometry::DistanceToPolyline(Outline, Points[Last], /*bClosed*/ true) < Widths[Last] * 0.5 + ShoreOverlap)
+			{
+				++Last;
+			}
+			Points.SetNum(Last + 1);
+			Widths.SetNum(Last + 1);
 		}
 		if (Points.Num() < 2)
 		{
 			continue;
 		}
 
+		// The carved channel has round ends: close the ribbon over them, unless it runs into a lake or off the map.
+		const auto AddCap = [&Points, &Widths, &MapBox](bool bStart)
+		{
+			const FVector2D End = bStart ? Points[0] : Points.Last();
+			const FVector2D Out = (End - (bStart ? Points[1] : Points[Points.Num() - 2])).GetSafeNormal();
+			const float Width = bStart ? Widths[0] : Widths.Last();
+			for (const double Angle : { 0.25 * UE_DOUBLE_PI, 0.48 * UE_DOUBLE_PI })
+			{
+				const FVector2D P = End + Out * (Width * 0.5 * FMath::Sin(Angle));
+				if (MapBox.IsInside(P))
+				{
+					Points.Insert(P, bStart ? 0 : Points.Num());
+					Widths.Insert(Width * float(FMath::Cos(Angle)), bStart ? 0 : Widths.Num());
+				}
+			}
+		};
+		AddCap(/*bStart*/ true);
+		if (Lake == INDEX_NONE)
+		{
+			AddCap(/*bStart*/ false);
+		}
+
 		const TArray<FVector2D> Normals = Realize::PolylineNormals(Points);
+		const NodeUtil::FPathShape Shape[] = { NodeUtil::MakePathShape(Path) };
 		TArray<double> Levels;
 		for (int32 I = 0; I < Points.Num(); ++I)
 		{
 			const double HalfWidth = Widths[I] * 0.5;
-			Levels.Add(FMath::Min(Heights.Sample(Points[I] + Normals[I] * HalfWidth), Heights.Sample(Points[I] - Normals[I] * HalfWidth)));
+			double Level = UE_BIG_NUMBER;
+			for (const double Side : { HalfWidth, -HalfWidth })
+			{
+				const FVector2D Edge = Points[I] + Normals[I] * Side;
+				if (const int32 EdgeLake = FindLake(Edge); EdgeLake != INDEX_NONE)
+				{
+					Level = FMath::Min(Level, LakeLevels[EdgeLake]); // Beside the mouth the ground is the lake's bed, not a bank.
+				}
+				else if (NodeUtil::DistanceToPathEdges(Shape, Edge) > -Heights.Grid.CellSize * 0.5)
+				{
+					Level = FMath::Min(Level, Heights.Sample(Edge));
+				}
+				// Else: the inner side of a bend, where the edge falls into the river's own bed.
+			}
+			Levels.Add(Level < UE_BIG_NUMBER ? Level : Levels.IsEmpty() ? Heights.Sample(Points[I]) : Levels.Last());
 		}
-		MovingAverage(Levels, FMath::RoundToInt32(LevelSmoothing * 0.5 / FMath::Max(RiverStep, 1.f)));
-		for (int32 I = 1; I < Levels.Num(); ++I)
+		if (Lake != INDEX_NONE)
 		{
-			Levels[I] = FMath::Min(Levels[I], Levels[I - 1]); // Never flows uphill.
+			Levels.Last() = LakeLevels[Lake] - 1.0; // Just below the lake's surface.
+		}
+		// Smoothing must not lift the water over a low bank, nor drain the bed ahead of a steep drop.
+		const TArray<double> Banks = Levels;
+		MovingAverage(Levels, FMath::RoundToInt32(LevelSmoothing * 0.5 / FMath::Max(RiverStep, 1.f)));
+		for (int32 I = 0; I < Levels.Num(); ++I)
+		{
+			const double Depth = FMath::Max(Banks[I] - Heights.Sample(Points[I]), 0.0);
+			Levels[I] = FMath::Clamp(Levels[I], Banks[I] - Depth * 0.25, Banks[I]);
+			if (I > 0)
+			{
+				Levels[I] = FMath::Min(Levels[I], Levels[I - 1]); // Never flows uphill.
+			}
+			if (Lake != INDEX_NONE)
+			{
+				Levels[I] = FMath::Max(Levels[I], LakeLevels[Lake] - 1.0); // Nor below the lake it runs into.
+			}
+		}
+
+		// Reach into each bank. Where the edge would still cut across lower ground, both ends of that segment move to where it is buried best.
+		TArray<double> Reaches[2];
+		// Half widths along the sample normals: wider in a turn, or the ribbon would get too narrow for the bed there.
+		TArray<double> HalfWidths;
+		for (int32 I = 0; I < Points.Num(); ++I)
+		{
+			double Cos = 1.0;
+			for (const int32 J : { I - 1, I + 1 })
+			{
+				if (Points.IsValidIndex(J))
+				{
+					const FVector2D Segment = (Points[J] - Points[I]).GetSafeNormal();
+					Cos = FMath::Min(Cos, FMath::Abs(FVector2D::DotProduct(FVector2D(-Segment.Y, Segment.X), Normals[I])));
+				}
+			}
+			HalfWidths.Add(Widths[I] * 0.5 / FMath::Max(Cos, 0.5));
+		}
+		for (int32 SideIndex = 0; SideIndex < 2; ++SideIndex)
+		{
+			const double Sign = SideIndex == 0 ? 1.0 : -1.0;
+			TArray<double>& Reach = Reaches[SideIndex];
+			for (int32 I = 0; I < Points.Num(); ++I)
+			{
+				Reach.Add(FindReach(Points[I] + Normals[I] * (Sign * HalfWidths[I]), Normals[I] * Sign));
+			}
+			const auto EdgeAt = [&](int32 I) { return Points[I] + Normals[I] * (Sign * (HalfWidths[I] + Reach[I])); };
+			// How much of the edge from sample I to I + 1 hangs above the ground.
+			const auto Hang = [&](int32 I)
+			{
+				double Sum = 0.0;
+				if (I >= 0 && I + 1 < Points.Num())
+				{
+					const FVector2D A = EdgeAt(I), B = EdgeAt(I + 1);
+					for (const double T : { 0.1, 0.3, 0.5, 0.7, 0.9 })
+					{
+						Sum += FMath::Max(FMath::Lerp(Levels[I], Levels[I + 1], T) - SurfaceOffset - Heights.Sample(FMath::Lerp(A, B, T)), 0.0);
+					}
+				}
+				return Sum;
+			};
+			for (int32 Pass = 0; Pass < 3; ++Pass)
+			{
+				for (int32 I = 0; I + 1 < Points.Num(); ++I)
+				{
+					if (Hang(I) <= 0.0)
+					{
+						continue;
+					}
+					double Best = Hang(I - 1) + Hang(I) + Hang(I + 1);
+					FVector2D BestReach(Reach[I], Reach[I + 1]);
+					constexpr int32 Tries = 4;
+					for (int32 K = 0; K <= Tries * Tries + 2 * Tries; ++K)
+					{
+						// Up to twice the overlap, each end on its own.
+						Reach[I] = 2.0 * ShoreOverlap * (K % (Tries + 1)) / Tries;
+						Reach[I + 1] = 2.0 * ShoreOverlap * (K / (Tries + 1)) / Tries;
+						const double Cost = Hang(I - 1) + Hang(I) + Hang(I + 1);
+						if (Cost < Best - 0.01)
+						{
+							Best = Cost;
+							BestReach = FVector2D(Reach[I], Reach[I + 1]);
+						}
+					}
+					Reach[I] = BestReach.X;
+					Reach[I + 1] = BestReach.Y;
+				}
+			}
 		}
 
 		FSurfaceBuilder Builder;
@@ -176,11 +342,11 @@ void UMapForgeRealizer_Water::Prepare(FMapForgePrepareContext& Ctx)
 			{
 				Along += FVector2D::Distance(Points[I - 1], Points[I]);
 			}
-			const double HalfWidth = Widths[I] * 0.5 + ShoreOverlap;
+			const double HalfWidth = HalfWidths[I];
 			const double Z = Levels[I] - SurfaceOffset;
-			const float V = float(Along / FMath::Max(2.0 * HalfWidth, 1.0));
-			const FVector2D Left = Points[I] + Normals[I] * HalfWidth;
-			const FVector2D Right = Points[I] - Normals[I] * HalfWidth;
+			const float V = float(Along / FMath::Max(2.0 * (HalfWidth + ShoreOverlap), 1.0));
+			const FVector2D Left = Points[I] + Normals[I] * (HalfWidth + Reaches[0][I]);
+			const FVector2D Right = Points[I] - Normals[I] * (HalfWidth + Reaches[1][I]);
 			Builder.AddVertex(FVector3d(Left.X, Left.Y, Z), FVector2f(0.f, V));
 			Builder.AddVertex(FVector3d(Right.X, Right.Y, Z), FVector2f(1.f, V));
 			if (I > 0)
@@ -194,18 +360,25 @@ void UMapForgeRealizer_Water::Prepare(FMapForgePrepareContext& Ctx)
 		Ctx.RequestAsset(RiverMaterial);
 	}
 
-	for (const TArray<FVector2D>& Outline : LakeOutlines)
+	for (int32 L = 0; L < LakeOutlines.Num(); ++L)
 	{
-		double Level = UE_BIG_NUMBER;
-		for (const FVector2D& P : Outline)
-		{
-			Level = FMath::Min(Level, Heights.Sample(P));
-		}
+		const TArray<FVector2D>& Outline = LakeOutlines[L];
+		const double Level = LakeLevels[L];
 		const FVector2D Center = Geometry::Centroid(Outline);
 		TArray<FVector2d> Expanded;
-		for (const FVector2D& P : Outline)
+		for (int32 I = 0; I < Outline.Num(); ++I)
 		{
-			Expanded.Add(P + (P - Center).GetSafeNormal() * ShoreOverlap);
+			const FVector2D& A = Outline[I];
+			const FVector2D& B = Outline[(I + 1) % Outline.Num()];
+			const int32 Sub = FMath::Max(1, FMath::CeilToInt32(FVector2D::Distance(A, B) / FMath::Max(Heights.Grid.CellSize * 2.0, 1.0)));
+			for (int32 S = 0; S < Sub; ++S)
+			{
+				const FVector2D P = FMath::Lerp(A, B, double(S) / Sub);
+				const FVector2D Direction = (P - Center).GetSafeNormal();
+				// At a river's mouth the river's own surface takes over.
+				const bool bMouth = !Rivers.IsEmpty() && NodeUtil::DistanceToPathEdges(Rivers, P) <= 0.0;
+				Expanded.Add(bMouth ? P : P + Direction * FindReach(P, Direction));
+			}
 		}
 		TArray<FIndex3i> Triangles;
 		PolygonTriangulation::TriangulateSimplePolygon<double>(Expanded, Triangles, /*bOrientAsHoleFill*/ false);
@@ -252,6 +425,22 @@ EMapForgeApplyResult UMapForgeRealizer_Water::Apply(FMapForgeApplyContext& Ctx)
 		}
 	}
 	return EMapForgeApplyResult::Done;
+}
+
+double UMapForgeRealizer_Water::FindLakeLevel(const FMapLayout& Layout, TConstArrayView<FVector2D> Outline, const FGameplayTagContainer& RiverTypes)
+{
+	using namespace UE::MapForge;
+
+	TArray<NodeUtil::FPathShape> Rivers;
+	for (const FMapPath& Path : Layout.Paths)
+	{
+		if (!Path.bClosed && Path.Points.Num() >= 2 && NodeUtil::PassesTagFilter(Path.Type, RiverTypes, FGameplayTagContainer()))
+		{
+			Rivers.Add(NodeUtil::MakePathShape(Path));
+		}
+	}
+	const FMapHeightField& HeightField = Layout.HeightField;
+	return NodeUtil::LowestShoreHeight(Outline, Rivers, HeightField.CellSize, HeightField.CellSize, [&HeightField](const FVector2D& P) { return double(HeightField.SampleHeight(P)); });
 }
 
 void UMapForgeRealizer_Water::ResetPreparedData()

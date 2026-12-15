@@ -69,6 +69,12 @@ namespace UE::MapForge::NodeUtil
 	/** Distance from P to the nearest path edge (centreline distance minus half width), and that path. */
 	MAPFORGE_API double DistanceToPathEdges(TConstArrayView<FPathShape> Shapes, const FVector2D& P, const FMapPath** OutPath = nullptr);
 
+	/**
+	 * Water level of a lake: its lowest shore point, sampled every Step cm along the outline.
+	 * Shore within RiverMargin cm of a river's edge is left out: that is the river's bed, not the lake's shore.
+	 */
+	MAPFORGE_API double LowestShoreHeight(TConstArrayView<FVector2D> Outline, TConstArrayView<FPathShape> Rivers, double Step, double RiverMargin, TFunctionRef<double(const FVector2D&)> Height);
+
 	/** Uniform random point in a polygon (rejection sampling over its bounds). Falls back to the centroid. */
 	MAPFORGE_API FVector2D RandomPointInPolygon(TConstArrayView<FVector2D> Polygon, FRandomStream& Random, int32 MaxTries = 32);
 

@@ -55,7 +55,7 @@ enum class EMapForgeCarveMode : uint8
 {
 	/** Level the ground across the path to its smoothed height profile (roads). */
 	Flatten,
-	/** Cut a channel with a bank profile; the bed never rises along the flow (rivers, lakes). */
+	/** Cut a channel with a bank profile; the water line never rises along the flow or above either bank (rivers, lakes). */
 	Channel
 };
 

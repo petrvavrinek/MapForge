@@ -146,8 +146,10 @@ void FGameplayDebuggerCategory_MapForge::CollectData(APlayerController* OwnerPC,
 
 	if (Report.RegionOutline.Num() >= 3)
 	{
-		TArray<FVector> Closed = Report.RegionOutline;
-		Closed.Add(Closed[0]);
+		TArray<FVector> Closed;
+		Closed.Reserve(Report.RegionOutline.Num() + 1);
+		Closed.Append(Report.RegionOutline);
+		Closed.Add(Report.RegionOutline[0]);
 		AddShape(FGameplayDebuggerShape::MakePolyline(Closed, 6.f, FColor::Yellow));
 	}
 	if (Report.bHasPortal && Report.bHasPawn)

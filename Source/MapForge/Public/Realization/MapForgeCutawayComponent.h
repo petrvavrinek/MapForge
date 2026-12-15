@@ -6,18 +6,21 @@
 #include "MapForgeCutawayComponent.generated.h"
 
 class UMaterialInstanceDynamic;
+class UMaterialInterface;
 class UPrimitiveComponent;
 
 /**
- * Cave wall cut-away.
- * Created on a map instance by the Cave Walls realizer on machines with a local player.
+ * Cut-away for walls, trees and anything else that can hide the player from the steep camera.
+ * Created on a map instance by the Cave Walls, Room Kit and PCG Scatter realizers on machines with a local player.
+ * It can also be added to any actor (e.g. a hand-placed tree Blueprint): with Collect Owner it takes the owner's primitives on BeginPlay.
  * Every frame, while the local player's pawn is inside the instance, it traces from the camera to the pawn against the cave walls (Occluders).
  * Only when a wall hides the pawn does the cut fade in: a small circle around the pawn (moved a little towards the camera) in which everything above the pawn's
  * feet + Height is hidden.
  * When the view is clear again the cut fades out.
  *
  * Material parameters (see M_MapForge_CaveWall): CutawayCenter (vector, world space), CutawayRadius, CutawayHeight (world Z of the cut plane), CutawaySoftness.
- * A wall material without them simply is not cut.
+ * A material without them simply is not cut.
+ * The cut is a world-space circle, so one dynamic instance can serve every primitive (and every ISM instance) that uses the same source material.
  */
 UCLASS(ClassGroup = (MapForge), meta = (BlueprintSpawnableComponent))
 class MAPFORGE_API UMapForgeCutawayComponent : public UActorComponent
@@ -64,6 +67,21 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|Cutaway", meta = (ClampMin = "0"))
 	float FadeTime = 0.2f;
 
+	/**
+	 * On BeginPlay, add every primitive of the owner (AddPrimitive) and, if Bounds is not set, use the owner's bounds grown by its height + Radius.
+	 * For cut-away content placed by hand; realizers fill the component themselves.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|Cutaway")
+	bool bCollectOwner = false;
+
+	/**
+	 * Swaps the primitive's cut-away materials (those with the CutawayRadius parameter) for dynamic instances this component drives, one per source material.
+	 * With bOccluder, a primitive that got such a material and has collision is also traced (trees and walls need collision to open the cut).
+	 * Returns true if any slot was swapped.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "MapForge|Cutaway")
+	bool AddPrimitive(UPrimitiveComponent* Primitive, bool bOccluder = true);
+
 	/** True if an occluder lies between Camera and Target (world space). Public for tests. */
 	bool IsViewBlocked(const FVector& Camera, const FVector& Target) const;
 
@@ -78,10 +96,15 @@ public:
 
 	float GetCurrentRadius() const { return CurrentRadius; }
 
+	virtual void BeginPlay() override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 private:
 	void WriteParameters(const FVector& FeetLocation, const FVector& CameraLocation, float CutRadius);
+
+	/** Source material -> its dynamic instance (null: the material has no cut-away parameters). */
+	UPROPERTY(Transient)
+	TMap<TObjectPtr<UMaterialInterface>, TObjectPtr<UMaterialInstanceDynamic>> SourceMaterials;
 
 	float CurrentRadius = 0.f;
 	bool bActive = true; // Forces the first ClearCut to write.

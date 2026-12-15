@@ -126,7 +126,7 @@ enum class EMapForgeRiverSource : uint8
 
 /**
  * Rivers that follow the downhill gradient with meander noise and momentum, avoiding POIs and portals.
- * A river ends where it leaves the boundary, or in a lake where it would have to climb.
+ * A river ends where it leaves the boundary, or in a lake where it would have to climb or run back into its own course.
  * Emits a bridge anchor wherever it crosses a road.
  */
 UCLASS(meta = (DisplayName = "River", MapForgeCategory = "Paths"))

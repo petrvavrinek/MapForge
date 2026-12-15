@@ -59,9 +59,12 @@ EMapForgeApplyResult UMapForgeRealizer_Anchors::Apply(FMapForgeApplyContext& Ctx
 		FTransform Local = Anchor.Transform;
 		if (LayoutAnchorIds.Contains(Anchor.Id))
 		{
-			// Layout anchors live on the map plane; the heightfield gives the ground.
+			/**
+			 * Layout anchors stand on the ground: the heightfield gives their height.
+			 * Set, not added: Layout Output already grounds them, and adding doubled the height (below-zero camps ended up under the terrain).
+			 */
 			const FVector L = Local.GetLocation();
-			Local.SetLocation(FVector(L.X, L.Y, L.Z + Ctx.Layout.HeightField.SampleHeight(FVector2D(L.X, L.Y))));
+			Local.SetLocation(FVector(L.X, L.Y, Ctx.Layout.HeightField.SampleHeight(FVector2D(L.X, L.Y))));
 		}
 		C.WorldTransform = Local * Origin;
 		if (!Node.IsNone())

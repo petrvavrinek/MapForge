@@ -181,7 +181,7 @@ bool UMapForgePCGExampleLibrary::BuildExampleScatterGraph(UPCGGraph* Graph, EMap
 		UPCGNode* Trees = B.Mask(0, TEXT("ForestDensity"), 650.f, 0.f, { Filter(TEXT("Slope"), 0.f, 0.45f) }, /*bOnlyPlayable*/ false);
 		UPCGNode* Dense = B.DensityFilter(1, 0, Trees, 0.45f);
 		UPCGNode* TreesClear = B.Difference(0, Dense, Exclusion);
-		B.Spawner(0, B.Transform(0, TreesClear, FVector(2.6, 2.6, 6.0), FVector(3.6, 3.6, 9.0), 380.f, 3.f), Meshes.Tree, Meshes.TreeMaterial, /*bNavigation*/ true);
+		B.Spawner(0, B.Transform(0, TreesClear, Meshes.TreeScaleMin, Meshes.TreeScaleMax, Meshes.TreeOffsetZ, 3.f), Meshes.Tree, Meshes.TreeMaterial, /*bNavigation*/ true);
 
 		// Rocks on slopes (density = Slope mask, 1 at 45 degrees).
 		UPCGNode* Rocks = B.Mask(1, TEXT("Slope"), 450.f, 0.f, {}, /*bOnlyPlayable*/ false);

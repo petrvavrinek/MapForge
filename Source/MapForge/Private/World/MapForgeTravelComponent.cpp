@@ -2,6 +2,7 @@
 
 #include "Blueprint/UserWidget.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Components/CapsuleComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -44,6 +45,20 @@ namespace UE::MapForge::TravelPrivate
 	{
 		const UPawnMovementComponent* Movement = Pawn ? Pawn->GetMovementComponent() : nullptr;
 		return Pawn && !Cast<INetworkPredictionInterface>(const_cast<UPawnMovementComponent*>(Movement));
+	}
+
+	/**
+	 * Half height of the pawn's collision, also while its collision is off.
+	 * GetSimpleCollisionHalfHeight returns 0 then, and a travelling pawn is frozen without collision: it would arrive sunk into the ground and fall through.
+	 */
+	static double GetPawnHalfHeight(const APawn& Pawn)
+	{
+		if (const UCapsuleComponent* Capsule = Cast<UCapsuleComponent>(Pawn.GetRootComponent()))
+		{
+			return Capsule->GetScaledCapsuleHalfHeight();
+		}
+		const float HalfHeight = Pawn.GetSimpleCollisionHalfHeight();
+		return HalfHeight > 0.f ? HalfHeight : Pawn.GetDefaultHalfHeight();
 	}
 
 	static TAutoConsoleVariable<bool> CVarForceSnapshot(TEXT("MapForge.Net.ForceSnapshot"), false,
@@ -120,7 +135,7 @@ namespace UE::MapForge::TravelPrivate
 				{
 					return true;
 				}
-				Pawn->SetActorLocation(Best->GetActorLocation() + FVector(0.0, 0.0, Pawn->GetSimpleCollisionHalfHeight() + 20.0), false, nullptr, ETeleportType::TeleportPhysics);
+				Pawn->SetActorLocation(Best->GetActorLocation() + FVector(0.0, 0.0, GetPawnHalfHeight(*Pawn) + 20.0), false, nullptr, ETeleportType::TeleportPhysics);
 				UE_LOG(LogMapForge, Display, TEXT("MapForge.GoToPortal: moved to '%s' at %s."), *Key.ToString(), *Best->GetActorLocation().ToCompactString());
 				if (!bUse)
 				{
@@ -752,7 +767,7 @@ bool UMapForgeTravelComponent::GetPawnArrival(const APawn& Pawn, FVector& OutLoc
 	{
 		return false;
 	}
-	OutLocation = Arrival.GetLocation() + FVector(0.0, 0.0, Pawn.GetSimpleCollisionHalfHeight() + 20.0);
+	OutLocation = Arrival.GetLocation() + FVector(0.0, 0.0, UE::MapForge::TravelPrivate::GetPawnHalfHeight(Pawn) + 20.0);
 	OutRotation = FRotator(0.0, Arrival.Rotator().Yaw, 0.0);
 	return true;
 }

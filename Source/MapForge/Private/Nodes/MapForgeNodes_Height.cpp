@@ -224,6 +224,26 @@ EMapForgeNodeResult UMapForgeNode_CarvePaths::Execute(FMapForgeNodeContext& Ctx)
 	HalfWidth.SetNumUninitialized(Grid.Num());
 	TArray<int32> Touched;
 
+	// Rivers: a lake's surface does not follow the bed of the river running into it.
+	TArray<NodeUtil::FPathShape> Rivers;
+	// Lakes whose water line a river has to meet (carved after it): found before the first river is carved.
+	struct FLake
+	{
+		const FMapPath* Path = nullptr;
+		TArray<FVector2D> Outline;
+		double Surface = 0.0;
+		double Blend = 0.0;
+	};
+	TArray<FLake> Lakes;
+	bool bLakesFound = false;
+	for (const FJob& Job : Jobs)
+	{
+		if (!Job.Path->bClosed && Job.Profile->Mode == EMapForgeCarveMode::Channel)
+		{
+			Rivers.Add(NodeUtil::MakePathShape(*Job.Path));
+		}
+	}
+
 	for (const FJob& Job : Jobs)
 	{
 		if (Ctx.IsCancelled())
@@ -242,8 +262,12 @@ EMapForgeNodeResult UMapForgeNode_CarvePaths::Execute(FMapForgeNodeContext& Ctx)
 			// Lake / closed area: flat bed inside the outline, bank outside.
 			TArray<FVector2D> Outline;
 			for (const FMapPathPoint& P : Path.Points) { Outline.Add(P.Pos); }
-			double Surface = UE_BIG_NUMBER;
-			for (const FVector2D& P : Outline) { Surface = FMath::Min(Surface, HeightNodes::SampleFlat(Grid, Heights, P)); }
+			double Surface = NodeUtil::LowestShoreHeight(Outline, Rivers, Grid.CellSize, Grid.CellSize,
+				[&Grid, &Heights](const FVector2D& P) { return HeightNodes::SampleFlat(Grid, Heights, P); });
+			if (const FLake* Lake = Lakes.FindByPredicate([&Path](const FLake& L) { return L.Path == &Path; }))
+			{
+				Surface = FMath::Min(Surface, Lake->Surface);
+			}
 			FIntPoint Min, Max;
 			if (!Grid.CellRange(Geometry::PolygonBounds(Outline).ExpandBy(Blend), Min, Max))
 			{
@@ -295,8 +319,55 @@ EMapForgeNodeResult UMapForgeNode_CarvePaths::Execute(FMapForgeNodeContext& Ctx)
 		HeightNodes::MovingAverage(Profile1D, FMath::RoundToInt32(Profile.ProfileSmoothing * 0.5 / Grid.CellSize));
 		if (bChannel)
 		{
+			/**
+			 * The water line stays below both banks: carving only lowers the ground, so a water line above a low bank would hang in the air.
+			 * Both ends count too, half a width past the path.
+			 */
+			for (int32 I = 0; I < Pts.Num(); ++I)
+			{
+				const FVector2D Along = (Pts[FMath::Min(I + 1, Pts.Num() - 1)] - Pts[FMath::Max(I - 1, 0)]).GetSafeNormal() * (Widths[I] * 0.5);
+				const FVector2D Across(-Along.Y, Along.X);
+				Profile1D[I] = FMath::Min3(Profile1D[I], HeightNodes::SampleFlat(Grid, Heights, Pts[I] + Across), HeightNodes::SampleFlat(Grid, Heights, Pts[I] - Across));
+				if (I == 0 || I == Pts.Num() - 1)
+				{
+					Profile1D[I] = FMath::Min(Profile1D[I], HeightNodes::SampleFlat(Grid, Heights, I == 0 ? Pts[I] - Along : Pts[I] + Along));
+				}
+			}
+			if (!bLakesFound)
+			{
+				bLakesFound = true;
+				for (const FJob& Other : Jobs)
+				{
+					if (Other.Path->bClosed && Other.Path->Points.Num() >= 3 && Other.Profile->Mode == EMapForgeCarveMode::Channel && Other.Profile->Priority >= Profile.Priority)
+					{
+						FLake& Lake = Lakes.AddDefaulted_GetRef();
+						Lake.Path = Other.Path;
+						for (const FMapPathPoint& P : Other.Path->Points) { Lake.Outline.Add(P.Pos); }
+						Lake.Blend = FMath::Max<double>(Other.Profile->BlendDistance, 1.0);
+						Lake.Surface = NodeUtil::LowestShoreHeight(Lake.Outline, Rivers, Grid.CellSize, Grid.CellSize,
+							[&Grid, &Heights](const FVector2D& P) { return HeightNodes::SampleFlat(Grid, Heights, P); });
+					}
+				}
+			}
+			// The river comes down to the lake the way the lake's banks do; they would cut its channel away otherwise.
+			FLake* EndLake = Lakes.FindByPredicate([&Pts](const FLake& L) { return Geometry::IsPointInPolygon(L.Outline, Pts.Last()); });
+			if (EndLake)
+			{
+				for (int32 I = 0; I < Pts.Num(); ++I)
+				{
+					const double D = Geometry::IsPointInPolygon(EndLake->Outline, Pts[I]) ? 0.0 : FMath::Max(Geometry::DistanceToPolyline(EndLake->Outline, Pts[I], true) - Widths[I] * 0.5, 0.0);
+					if (D < EndLake->Blend)
+					{
+						Profile1D[I] = FMath::Min(Profile1D[I], FMath::Lerp(EndLake->Surface, FMath::Max(Profile1D[I], EndLake->Surface), Raster::SmoothStep(0.0, EndLake->Blend, D)));
+					}
+				}
+			}
 			// Water never flows uphill: running minimum along the flow, then the bed below it.
 			for (int32 I = 1; I < Profile1D.Num(); ++I) { Profile1D[I] = FMath::Min(Profile1D[I], Profile1D[I - 1]); }
+			if (EndLake)
+			{
+				EndLake->Surface = FMath::Min(EndLake->Surface, Profile1D.Last());
+			}
 		}
 
 		for (int32 I = 0; I + 1 < Pts.Num(); ++I)

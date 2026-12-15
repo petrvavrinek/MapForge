@@ -64,7 +64,7 @@ Width of a path type.
 
 ## River
 
-Rivers that follow the downhill gradient with meander noise and momentum, avoiding POIs and portals. A river ends where it leaves the boundary, or in a lake where it would have to climb. Emits a bridge anchor wherever it crosses a road.
+Rivers that follow the downhill gradient with meander noise and momentum, avoiding POIs and portals. A river ends where it leaves the boundary, or in a lake where it would have to climb or run back into its own course. Emits a bridge anchor wherever it crosses a road.
 
 **Inputs:** `Domain` (Domain), `HeightField` (HeightField), `Roads` (Paths, optional, multiple links), `POIs` (POIs, optional), `Portals` (Portals, optional)  
 **Outputs:** `Rivers` (Paths), `Bridges` (Anchors)

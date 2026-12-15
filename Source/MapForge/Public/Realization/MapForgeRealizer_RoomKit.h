@@ -7,8 +7,6 @@
 
 class UMapForgeCutawayComponent;
 class UMapForgeRoomKit;
-class UMaterialInstanceDynamic;
-class UMaterialInterface;
 struct FStreamableHandle;
 
 /**
@@ -118,8 +116,4 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMapForgeCutawayComponent> Cutaway;
-
-	/** Source material -> its dynamic instance driven by the cut-away. */
-	UPROPERTY(Transient)
-	TMap<TObjectPtr<UMaterialInterface>, TObjectPtr<UMaterialInstanceDynamic>> CutawayMaterials;
 };

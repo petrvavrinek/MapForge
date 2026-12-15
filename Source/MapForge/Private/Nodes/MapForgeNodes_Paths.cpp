@@ -490,6 +490,24 @@ EMapForgeNodeResult UMapForgeNode_River::Execute(FMapForgeNodeContext& Ctx) cons
 					break;
 				}
 				Pos += Dir * Step;
+
+				/**
+				 * Flat ground does not pull the river anywhere, so its meanders can curl it back into its own course.
+				 * It ends there in a lake instead: the loop is cut off and the lake lies inside it (or at its start if the loop is wide).
+				 */
+				const double LoopGap = (W0 + WGrow) * 2.0;
+				const int32 LoopSkip = FMath::CeilToInt32(LoopGap * 2.0 / Step);
+				const int32 LoopStart = Points.IndexOfByPredicate([&Pos, LoopGap](const FVector2D& P) { return FVector2D::DistSquared(P, Pos) < LoopGap * LoopGap; });
+				if (LoopStart != INDEX_NONE && LoopStart < Points.Num() - LoopSkip)
+				{
+					FVector2D LoopCenter = FVector2D::ZeroVector;
+					for (int32 I = LoopStart; I < Points.Num(); ++I) { LoopCenter += Points[I]; }
+					LoopCenter /= double(Points.Num() - LoopStart);
+					Points.SetNum(LoopStart + 1);
+					if (FVector2D::Distance(LoopCenter, Points.Last()) < LakeR) { Points.Add(LoopCenter); }
+					bLake = true;
+					break;
+				}
 				Points.Add(Pos);
 			}
 
@@ -702,6 +720,7 @@ EMapForgeNodeResult UMapForgeNode_SimplifyPaths::Execute(FMapForgeNodeContext& C
 			continue;
 		}
 		TArray<FVector2D> Positions;
+		Positions.Reserve(Path.Points.Num() + 1);
 		for (const FMapPathPoint& P : Path.Points) { Positions.Add(P.Pos); }
 		if (Path.bClosed)
 		{

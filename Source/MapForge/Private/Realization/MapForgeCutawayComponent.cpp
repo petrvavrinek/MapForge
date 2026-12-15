@@ -3,6 +3,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
+#include "GameFramework/Actor.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -86,6 +87,81 @@ void UMapForgeCutawayComponent::ClearCut()
 		}
 	}
 	bActive = false;
+}
+
+bool UMapForgeCutawayComponent::AddPrimitive(UPrimitiveComponent* Primitive, bool bOccluder)
+{
+	if (!IsValid(Primitive))
+	{
+		return false;
+	}
+	bool bCut = false;
+	for (int32 Slot = 0; Slot < Primitive->GetNumMaterials(); ++Slot)
+	{
+		UMaterialInterface* Material = Primitive->GetMaterial(Slot);
+		if (!Material)
+		{
+			continue;
+		}
+		if (UMaterialInstanceDynamic* AlreadyDriven = Cast<UMaterialInstanceDynamic>(Material); AlreadyDriven && Materials.Contains(AlreadyDriven))
+		{
+			bCut = true;
+			continue;
+		}
+		if (Material->IsA<UMaterialInstanceDynamic>())
+		{
+			continue; // Someone else's dynamic instance.
+		}
+		TObjectPtr<UMaterialInstanceDynamic>* Found = SourceMaterials.Find(Material);
+		if (!Found)
+		{
+			float Unused = 0.f;
+			UMaterialInstanceDynamic* Dynamic = nullptr;
+			if (Material->GetScalarParameterValue(FHashedMaterialParameterInfo(RadiusParameter), Unused))
+			{
+				Dynamic = UMaterialInstanceDynamic::Create(Material, this);
+				Dynamic->SetScalarParameterValue(RadiusParameter, 0.f);
+				Materials.Add(Dynamic);
+			}
+			Found = &SourceMaterials.Add(Material, Dynamic);
+		}
+		if (*Found)
+		{
+			Primitive->SetMaterial(Slot, *Found);
+			bCut = true;
+		}
+	}
+	if (bCut && bOccluder && Primitive->IsCollisionEnabled())
+	{
+		Occluders.AddUnique(Primitive);
+	}
+	return bCut;
+}
+
+void UMapForgeCutawayComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	AActor* Owner = GetOwner();
+	if (!bCollectOwner || !Owner)
+	{
+		return;
+	}
+	TInlineComponentArray<UPrimitiveComponent*> Primitives(Owner);
+	FBox Box(ForceInit);
+	for (UPrimitiveComponent* Primitive : Primitives)
+	{
+		if (AddPrimitive(Primitive))
+		{
+			Box += Primitive->Bounds.GetBox();
+		}
+	}
+	if (!Bounds.bIsValid && Box.IsValid)
+	{
+		// The pawn can be hidden from anywhere the top of the owner can cover on the ground, and the cut must be able to close around it.
+		const double Reach = Box.GetSize().Z + Radius;
+		Bounds = FBox2D(FVector2D(Box.Min.X, Box.Min.Y), FVector2D(Box.Max.X, Box.Max.Y)).ExpandBy(Reach);
+	}
+	ClearCut();
 }
 
 void UMapForgeCutawayComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)

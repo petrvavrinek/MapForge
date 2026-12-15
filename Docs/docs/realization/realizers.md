@@ -59,7 +59,7 @@ Terrain: one UDynamicMeshComponent per heightfield chunk (64 x 64 m by default),
 
 *Runs on:* Every machine (cosmetic). *Stage:* Full.
 
-Water: a ribbon mesh along every river path and a flat polygon for every lake (closed water path). The layout stores no water level, so it is recovered from the carved heightfield: Carve Paths leaves the bank edge (half width from the centreline) at the water line, and a lake's shore at its surface height. River levels never rise along the flow. Water has no collision. Ribbon UV0: U across (0..1), V along the flow in metres / ribbon width (scrolling flow textures).
+Water: a ribbon mesh along every river path and a flat polygon for every lake (closed water path). The layout stores no water level, so it is recovered from the carved heightfield: Carve Paths leaves the bank edge (half width from the centreline) at the water line, and a lake's shore at its surface height. River levels never rise along the flow or above either bank, and the surface ends at the highest ground next to the water, so its edge stays buried in the bank. Water has no collision. Ribbon UV0: U across (0..1), V along the flow in metres / ribbon width (scrolling flow textures).
 
 | Setting            | Type                   | Default | Description                                                                                 |
 | ------------------ | ---------------------- | ------- | ------------------------------------------------------------------------------------------- |
@@ -69,9 +69,9 @@ Water: a ribbon mesh along every river path and a flat polygon for every lake (c
 | Lake Material Tag  | tag                    |         |                                                                                             |
 | Fallback Material  | soft MaterialInterface |         | Used when the theme has no water material.                                                  |
 | Surface Offset     | float                  | 30      | Surface sits this far below the recovered water line, cm (hides the exact shoreline).       |
-| Shore Overlap      | float                  | 200     | The surface extends this far past the water edge into the bank, cm, so it meets the ground. |
+| Shore Overlap      | float                  | 200     | The surface extends up to this far past the water edge into the bank, cm; it stops at the highest ground within this distance. |
 | River Step         | float                  | 200     | River ribbon sample spacing, cm.                                                            |
-| Level Smoothing    | float                  | 1500    | Moving average of the river level along the flow, cm.                                       |
+| Level Smoothing    | float                  | 1500    | Moving average of the river level along the flow, cm. Only ever lowers the level. |
 
 ## Path Surface
 
@@ -145,13 +145,19 @@ Prefabs: hand-made POI content on the flattened POI pads. Content comes from the
 
 *Runs on:* Every machine. *Stage:* Full.
 
-PCG Scatter: trees, rocks and grass from designer PCG graphs fed by the layout. One UPCGComponent (GenerateOnDemand) per heightfield chunk and graph, plus one per POI clearing whose content has a PCG graph. The theme picks each region's graph (UMapForgeTheme::ScatterGraphs; MapForge.Theme.Scatter is the default): a chunk whose regions use different graphs gets one component per graph, each limited to its regions. Seeds come from the instance seed + chunk index / POI id, so every machine scatters the same content. The graphs read the layout through the MapForge PCG nodes (Get MapForge Mask / Paths / Regions / Exclusion), which clip to the component's chunk or clearing. Scattered content is cosmetic or static collision; never replicated.
+PCG Scatter: trees, rocks and grass from designer PCG graphs fed by the layout. One UPCGComponent (GenerateOnDemand) per heightfield chunk and graph, plus one per POI clearing whose content has a PCG graph. The theme picks each region's graph (UMapForgeTheme::ScatterGraphs; MapForge.Theme.Scatter is the default): a chunk whose regions use different graphs gets one component per graph, each limited to its regions. Seeds come from the instance seed + chunk index / POI id, so every machine scatters the same content. The graphs read the layout through the MapForge PCG nodes (Get MapForge Mask / Paths / Regions / Exclusion), which clip to the component's chunk or clearing. Scattered content is cosmetic or static collision; never replicated. Cut-away (as the Cave Walls realizer's): on machines with a local player, scattered meshes whose material has the CutawayRadius parameter (e.g. trees using M_MapForge_CaveWall or a project material with the same parameters) get dynamic instances that a UMapForgeCutawayComponent drives. Those with collision are its occluders: only while one of them hides the player is it cut open above the player's feet. Meshes without collision are cut only when something else blocks the view.
 
 | Setting               | Type  | Default | Description                                                                                                                                                                                             |
 | --------------------- | ----- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Chunk Scatter         | bool  | true    | Per-chunk scatter with the theme's region graphs.                                                                                                                                                       |
 | POI Clearings         | bool  | true    | Per-POI clearing scatter with the POI content's PCG graph.                                                                                                                                              |
 | Region Blend Distance | float | 1500    | Where regions with different scatter graphs meet, each graph thins out over this distance on both sides of the border (dithered per point) instead of stopping at the polygon edge, cm. 0 = hard edges. |
+| Cutaway               | bool  | true    | Cut scattered meshes with a cut-away material near the player while they hide the player from the camera (local players only, game worlds).                                                                 |
+| Cutaway Radius        | float | 450     | Radius of the cut around the player, cm.                                                                                                                                                                    |
+| Cutaway Height        | float | 150     | Meshes are cut above this height over the player's feet, cm.                                                                                                                                                |
+| Cutaway Softness      | float | 120     | Width of the dithered fade at the edge of the cut, cm.                                                                                                                                                      |
+| Cutaway Camera Offset | float | 150     | The cut's centre moves this far from the player towards the camera, cm.                                                                                                                                     |
+| Cutaway Fade Time     | float | 0.2     | Seconds for the cut to open or close when the view gets blocked or clear.                                                                                                                                   |
 
 ## Cave Walls
 

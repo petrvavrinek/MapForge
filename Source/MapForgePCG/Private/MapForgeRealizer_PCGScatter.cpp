@@ -1,12 +1,15 @@
 #include "MapForgeRealizer_PCGScatter.h"
 
 #include "AssetRegistry/IAssetRegistry.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/World.h"
 #include "MapForgePCGModule.h"
 #include "MapForgePCGSource.h"
 #include "PCGCommon.h"
 #include "PCGComponent.h"
 #include "PCGGraph.h"
+#include "PCGManagedResource.h"
+#include "Realization/MapForgeCutawayComponent.h"
 #include "Realization/MapForgeInstance.h"
 #include "Realization/MapForgeRealizer_Prefabs.h"
 #include "Realization/MapForgeRealizer_Terrain.h"
@@ -256,6 +259,10 @@ EMapForgeApplyResult UMapForgeRealizer_PCGScatter::Apply(FMapForgeApplyContext& 
 	{
 		return EMapForgeApplyResult::Done;
 	}
+	if (NextSpec == 0)
+	{
+		SetUpCutaway(Ctx);
+	}
 	while (Specs.IsValidIndex(NextSpec))
 	{
 		const FSpec& Spec = Specs[NextSpec++];
@@ -300,6 +307,10 @@ EMapForgeApplyResult UMapForgeRealizer_PCGScatter::Apply(FMapForgeApplyContext& 
 		Source->Seed = Spec.Seed;
 		UE::MapForge::PCG::RegisterSource(Component, Source);
 
+		if (Cutaway)
+		{
+			Component->OnPCGGraphGeneratedDelegate.AddUObject(this, &UMapForgeRealizer_PCGScatter::HandleGenerated);
+		}
 		Component->RegisterComponent();
 		PCGComponents.Add(Component);
 		Component->GenerateLocal(/*bForce*/ true);
@@ -310,6 +321,54 @@ EMapForgeApplyResult UMapForgeRealizer_PCGScatter::Apply(FMapForgeApplyContext& 
 		}
 	}
 	return Specs.IsValidIndex(NextSpec) ? EMapForgeApplyResult::Continue : EMapForgeApplyResult::Done;
+}
+
+void UMapForgeRealizer_PCGScatter::SetUpCutaway(FMapForgeApplyContext& Ctx)
+{
+	const UWorld* World = Ctx.Instance.GetWorld();
+	if (!bCutaway || Cutaway || !World || !World->IsGameWorld() || World->GetNetMode() == NM_DedicatedServer || Specs.IsEmpty())
+	{
+		return;
+	}
+	const FMapHeightField& HF = Ctx.Layout.HeightField;
+	const FBox2D LocalBounds = Ctx.Layout.Header.Bounds.bIsValid
+		? Ctx.Layout.Header.Bounds
+		: FBox2D(HF.Origin, HF.GetVertexPosition(HF.NumVertsX - 1, HF.NumVertsY - 1));
+	if (!LocalBounds.bIsValid)
+	{
+		return;
+	}
+	Cutaway = CreateComponent<UMapForgeCutawayComponent>(Ctx);
+	Cutaway->Radius = CutawayRadius;
+	Cutaway->Height = CutawayHeight;
+	Cutaway->Softness = CutawaySoftness;
+	Cutaway->CameraOffset = CutawayCameraOffset;
+	Cutaway->FadeTime = CutawayFadeTime;
+	const FTransform& ToWorld = Ctx.Instance.GetActorTransform();
+	FBox2D WorldBounds(ForceInit);
+	for (const FVector2D& Corner : { LocalBounds.Min, LocalBounds.Max, FVector2D(LocalBounds.Min.X, LocalBounds.Max.Y), FVector2D(LocalBounds.Max.X, LocalBounds.Min.Y) })
+	{
+		const FVector P = ToWorld.TransformPosition(FVector(Corner.X, Corner.Y, 0.0));
+		WorldBounds += FVector2D(P.X, P.Y);
+	}
+	Cutaway->Bounds = WorldBounds;
+	Cutaway->RegisterComponent();
+	Cutaway->ClearCut();
+}
+
+void UMapForgeRealizer_PCGScatter::HandleGenerated(UPCGComponent* Component)
+{
+	if (!Cutaway || !IsValid(Component))
+	{
+		return;
+	}
+	Component->ForEachManagedResource([this](UPCGManagedResource* Resource)
+	{
+		if (const UPCGManagedISMComponent* Managed = Cast<UPCGManagedISMComponent>(Resource))
+		{
+			Cutaway->AddPrimitive(Managed->GetComponent());
+		}
+	});
 }
 
 bool UMapForgeRealizer_PCGScatter::IsAsyncWorkPending() const
@@ -340,6 +399,7 @@ void UMapForgeRealizer_PCGScatter::Teardown()
 			continue;
 		}
 		UE::MapForge::PCG::UnregisterSource(Component);
+		Component->OnPCGGraphGeneratedDelegate.RemoveAll(this);
 		if (IsValid(Component))
 		{
 			if (Component->IsGenerating())
@@ -351,6 +411,7 @@ void UMapForgeRealizer_PCGScatter::Teardown()
 		}
 	}
 	PCGComponents.Reset();
+	Cutaway = nullptr;
 	Super::Teardown();
 }
 

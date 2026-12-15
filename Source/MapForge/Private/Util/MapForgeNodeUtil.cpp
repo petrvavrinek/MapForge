@@ -159,3 +159,26 @@ double UE::MapForge::NodeUtil::DistanceToFootprint(const FMapPOI& POI, const FVe
 	}
 	return Geometry::DistanceToPolyline(F.Polygon, Local, true);
 }
+
+double UE::MapForge::NodeUtil::LowestShoreHeight(TConstArrayView<FVector2D> Outline, TConstArrayView<FPathShape> Rivers, double Step, double RiverMargin, TFunctionRef<double(const FVector2D&)> Height)
+{
+	double Lowest = UE_BIG_NUMBER;
+	double LowestAnywhere = UE_BIG_NUMBER;
+	for (int32 I = 0; I < Outline.Num(); ++I)
+	{
+		const FVector2D& A = Outline[I];
+		const FVector2D& B = Outline[(I + 1) % Outline.Num()];
+		const int32 Sub = FMath::Max(1, FMath::CeilToInt32(FVector2D::Distance(A, B) / FMath::Max(Step, 1.0)));
+		for (int32 S = 0; S < Sub; ++S)
+		{
+			const FVector2D P = FMath::Lerp(A, B, double(S) / Sub);
+			const double H = Height(P);
+			LowestAnywhere = FMath::Min(LowestAnywhere, H);
+			if (Rivers.IsEmpty() || DistanceToPathEdges(Rivers, P) > RiverMargin)
+			{
+				Lowest = FMath::Min(Lowest, H);
+			}
+		}
+	}
+	return Lowest < UE_BIG_NUMBER ? Lowest : LowestAnywhere;
+}
