@@ -21,6 +21,10 @@ A **Map Type** is a **Generation Graph** (the layout: regions, paths, POIs, port
      -> Player Start / Portal Arrival -> Scatter Anchors -> Layout Output
    ```
 
+   The smallest useful graph is `MFG_Example_Basic`:
+
+   ![The nodes of MFG_Example_Basic](/img/screenshots/graph-basic.png)
+
    Caves use [Cave Chambers and Tunnels](../graph/nodes/dungeon.md#cave-chambers). Room-kit dungeons use [Room Grammar and Place Room Modules](../graph/nodes/dungeon.md#room-grammar).
 3. **Portals.** Every portal comes from a *slot*: an entry of [Place Portals](../graph/nodes/topology-and-pois.md#place-portals) (key, placement, count) or a Room Grammar exit (`Entry`, `MainExit`, `Side0`...). Use `Entry` for the way in. For optional side areas, add a slot (for example `Side`) whose count is bound to an exposed graph variable (for example `SideExitCount`). The world asset writes the rolled count into it.
 4. Add validation: [Require Reachable](../graph/nodes/validation.md#require-reachable) and [Require Count](../graph/nodes/validation.md#require-count). A layout that fails is regenerated with the next attempt.
@@ -43,7 +47,11 @@ A **Map Type** is a **Generation Graph** (the layout: regions, paths, POIs, port
 
 ## 3. Preview it
 
-Drop a `MapForgePreviewActor` into a level (Place Actors panel, search for "MapForge"), set its **Map Type** and press **Generate**.
+Double-click the Map Type: its [editor](../realization/map-types.md#the-map-type-editor) builds the map in a preview that follows your changes and lists problems. **Play This Map** lets you walk through it.
+
+![The Map Type editor](/img/screenshots/map-type-editor.png)
+
+To see it in a level, drop a `MapForgePreviewActor` into it (Place Actors panel, search for "MapForge"), set its **Map Type** and press **Generate**.
 
 - Stage **Layout only** is instant and draws the overlays. **Full** builds everything.
 - **Reroll** tries another seed.
@@ -60,7 +68,7 @@ Open a world asset (for example `MFW_Example_World`), or create one with **MapFo
 1. Right-click the canvas and choose **Add Map**, then pick your Map Type. The box lists the portal keys the Map Type places.
 2. Drag from a portal pin to another map's pin to link them (for example `Forest.MainExit` to `NewMap.Entry`). Select the link to set its travel policy (`Solo`, `ReadyCheck`, `PullParty`) and conditions.
 3. Optional side areas: right-click a map and choose **Add Side-Area Rule**. In the **Selection** panel pick the parent's slot (for example `Side`), the min and max count, and a weighted pool of Map Types with their arrival portal (usually `Entry`).
-4. Right-click the first map and choose **Set Start Map**.
+4. Right-click the first map and choose **Set As Start Map**.
 5. Fix everything red. Errors stop a session from starting; yellow warnings (unlinked portals, unreachable maps) do not.
 6. Type a world seed and press **Roll** (with *Show rolled side areas*) to see which side areas that seed creates. Double-click a map to preview it with the seed the session would use.
 

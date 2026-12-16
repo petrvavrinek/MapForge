@@ -1,5 +1,5 @@
 ---
-slug: /
+slug: /introduction
 sidebar_position: 1
 title: Introduction
 ---
@@ -22,6 +22,7 @@ flowchart LR
 ## What you get
 
 - **A generation graph editor** with a palette of 50+ nodes: sampling, Voronoi regions, portal and POI placement, A* road routing, rivers and lakes, terraces and cliffs, masks, cave chambers and tunnels, room grammars and validation. Each node's output can be inspected in a live preview.
+- **A Map Type editor** that shows the built map while you work: reorder, switch off and tune realizers, see what each one costs, get a list of problems, and play the map with one click.
 - **Themes** that reskin one graph: materials, mesh sets, POI prefabs and PCG scatter graphs looked up by gameplay tag.
 - **Realizers** that turn the layout into terrain meshes, water, cliffs, path edges, prefabs, PCG scatter, cave walls, room-kit dungeons, portals, a runtime navmesh and anchor lights. They run on a time budget, so generation does not hitch the game thread.
 - **Anchors**: gameplay spots such as enemy camps, chests and boss arenas. Your game's anchor handlers spawn gameplay content there on the server.
@@ -35,7 +36,7 @@ flowchart LR
 | --- | --- | --- |
 | `MapForge` | Runtime | Graph, nodes, layout, realizers, themes, room kits, world assets, sessions, travel, debug |
 | `MapForgePCG` | Runtime | PCG Scatter realizer and the `Get MapForge ...` PCG nodes |
-| `MapForgeEditor` | Editor | Graph editor, world editor, room module and room kit editors, asset factories, preview tools |
+| `MapForgeEditor` | Editor | Graph editor, Map Type editor, world editor, room module and room kit editors, asset factories, preview tools |
 
 ## Where to go next
 

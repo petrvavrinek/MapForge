@@ -20,7 +20,46 @@ Create one with **Content Browser > MapForge > Map Type**.
 
 **Reset To Default Realizers** (a function on the Map Type, also callable from Python) replaces the stack with the default outdoor stack.
 
-## Typical stacks
+## The Map Type editor
+
+Double-click a map type to open its editor: the realizer stack on the left, a preview of the built map with the problems found below it, and on the right the settings of the selected realizer and of the map type.
+
+![The Map Type editor with MFMT_Example_Forest open](/img/screenshots/map-type-editor.png)
+
+### Realizers
+
+- The checkbox switches a realizer off without losing its settings.
+- Drag a row to reorder the stack. **+ Realizer** adds one, the bin removes it, and the right-click menu duplicates and moves.
+- The time next to each realizer is from the last build. Hover over it to see worker thread, game thread and asynchronous time.
+- A warning icon means the Problems panel has something about that realizer.
+
+### Preview
+
+The preview runs the same code as the game, scatter included, in its own scene. Nothing in it touches the open level.
+
+| Control           | What it does                                                                                                                                                                                                  |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Generate**      | Generates and builds the map again with the same seed.                                                                                                                                                        |
+| **Auto Update**   | Updates the preview shortly after each change of the map type, its graph, its theme or a room kit. Seed and camera stay. Changes of realizers or theme rebuild the same layout instead of generating a new one. |
+| **Full Map**      | How much to build: the layout only, the ground, or everything.                                                                                                                                                |
+| **Overlays**      | Layout elements drawn over the map: paths, regions, points of interest, anchors, portals, labels.                                                                                                             |
+| **Play This Map** | Plays the map type with the preview's seed, alone, in an empty temporary level. It uses the game mode of the open level.                                                                                      |
+
+NavMesh and Anchors only do something in Play. Changes inside a PCG graph, mesh or material do not start an update: press **Generate**.
+
+### Problems
+
+Errors, warnings and notes, from the assets and from the last build:
+
+- graph errors, a missing graph or theme,
+- theme entries the enabled realizers look up but the theme does not have,
+- realizers in an order that does not work, for example collision built after the navigation,
+- warnings of the last generated seed, for example a camp that found no room.
+
+Click a problem to select its realizer. Double-click to open the graph, theme or handler set it is about.
+
+Your own realizers take part by overriding `GetThemeEntries` and `GetDependencies`.
+
 
 | Kind     | Stack                                                                                 |
 | -------- | ------------------------------------------------------------------------------------- |

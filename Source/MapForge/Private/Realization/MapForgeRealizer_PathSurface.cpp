@@ -36,6 +36,14 @@ void UMapForgeRealizer_PathSurface::GetDependencies(TArray<TSubclassOf<UMapForge
 	OutDependencies.Add(UMapForgeRealizer_Terrain::StaticClass());
 }
 
+void UMapForgeRealizer_PathSurface::GetThemeEntries(TArray<FMapForgeThemeEntryUse>& OutEntries) const
+{
+	for (const FMapForgePathEdgeRule& Rule : Edges)
+	{
+		OutEntries.Add({ EMapForgeThemeEntryKind::MeshSet, Rule.ThemeTag, /*bOptional*/ true });
+	}
+}
+
 void UMapForgeRealizer_PathSurface::Prepare(FMapForgePrepareContext& Ctx)
 {
 	using namespace UE::MapForge;

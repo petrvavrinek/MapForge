@@ -1,6 +1,7 @@
-import {themes as prismThemes} from 'prism-react-renderer';
 import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
+import {dayMap, nightMap} from './src/prismTheme';
+import nodePins from './src/rehype/nodePins';
 
 const url = process.env.DOCS_URL ?? 'https://petrvavrinek.github.io';
 const baseUrl = process.env.DOCS_BASE_URL ?? '/MapForge/';
@@ -26,7 +27,13 @@ const config: Config = {
     },
   },
   themes: ['@docusaurus/theme-mermaid'],
-  clientModules: ['./src/clientModules/d3Transition.ts'],
+  clientModules: [
+    require.resolve('@fontsource-variable/overpass/wght.css'),
+    require.resolve('@fontsource-variable/overpass/wght-italic.css'),
+    require.resolve('@fontsource-variable/overpass-mono/wght.css'),
+    './src/clientModules/d3Transition.ts',
+    './src/clientModules/enlargeImages.ts',
+  ],
 
   i18n: {
     defaultLocale: 'en',
@@ -40,6 +47,7 @@ const config: Config = {
         docs: {
           routeBasePath: '/',
           sidebarPath: './sidebars.ts',
+          rehypePlugins: [nodePins],
         },
         blog: false,
         theme: {
@@ -51,7 +59,7 @@ const config: Config = {
 
   themeConfig: {
     colorMode: {
-      defaultMode: 'dark',
+      defaultMode: 'light',
       respectPrefersColorScheme: true,
     },
     navbar: {
@@ -68,18 +76,18 @@ const config: Config = {
       ],
     },
     footer: {
-      style: 'dark',
+      style: 'light',
       copyright: `MapForge, a procedural map plugin for Unreal Engine 5.`,
     },
     prism: {
-      theme: prismThemes.github,
-      darkTheme: prismThemes.dracula,
+      theme: dayMap,
+      darkTheme: nightMap,
       additionalLanguages: ['cpp', 'ini', 'python', 'bash'],
     },
     mermaid: {
       theme: {light: 'neutral', dark: 'dark'},
       options: {
-        fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif',
+        fontFamily: '"Overpass Variable", system-ui, sans-serif',
         flowchart: {curve: 'basis', padding: 14, nodeSpacing: 36, rankSpacing: 48},
         sequence: {actorMargin: 60, boxMargin: 8, noteMargin: 12, mirrorActors: false},
       },

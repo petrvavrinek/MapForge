@@ -186,6 +186,11 @@ UMapForgeRealizer_Terrain::UMapForgeRealizer_Terrain()
 	WaterTypes.AddTag(MapForgeTags::Path_Lake);
 }
 
+void UMapForgeRealizer_Terrain::GetThemeEntries(TArray<FMapForgeThemeEntryUse>& OutEntries) const
+{
+	OutEntries.Add({ EMapForgeThemeEntryKind::Material, MaterialTag, !FallbackMaterial.IsNull() });
+}
+
 void UMapForgeRealizer_Terrain::Prepare(FMapForgePrepareContext& Ctx)
 {
 	using namespace UE::MapForge;

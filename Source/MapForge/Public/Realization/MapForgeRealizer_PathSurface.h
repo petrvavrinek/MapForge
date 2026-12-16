@@ -66,6 +66,7 @@ public:
 
 	virtual void GetDependencies(TArray<TSubclassOf<UMapForgeRealizer>>& OutDependencies) const override;
 	virtual int32 GetDefaultStackOrder() const override { return 20; }
+	virtual void GetThemeEntries(TArray<FMapForgeThemeEntryUse>& OutEntries) const override;
 	virtual void Prepare(FMapForgePrepareContext& Ctx) override;
 	virtual EMapForgeApplyResult Apply(FMapForgeApplyContext& Ctx) override;
 

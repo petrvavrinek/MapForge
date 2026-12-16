@@ -9,7 +9,9 @@ sidebar_position: 1
 
 Nothing it creates is saved or dirties the level, and none of it is copied into PIE.
 
-![The preview actor in the Forest sandbox, Stage set to Layout only](/img/screenshots/preview-actor.png)
+To work on one map type, its [editor](../realization/map-types.md#the-map-type-editor) is usually quicker: it has the same preview and needs no level. Use the preview actor to see a map next to other actors of a level.
+
+![The details of a preview actor, Stage set to Layout only](/img/screenshots/preview-actor.png)
 
 With **Stage** set to *Layout only*, the preview draws the layout as debug overlays (cells, regions, roads, river, bounds) without realizing actors:
 

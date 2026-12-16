@@ -24,6 +24,7 @@ public:
 	float HeightOffset = 0.f;
 
 	virtual int32 GetDefaultStackOrder() const override { return 60; }
+	virtual void GetThemeEntries(TArray<FMapForgeThemeEntryUse>& OutEntries) const override;
 	virtual void Prepare(FMapForgePrepareContext& Ctx) override;
 	virtual EMapForgeApplyResult Apply(FMapForgeApplyContext& Ctx) override;
 

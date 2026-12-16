@@ -9,6 +9,8 @@ A cave map is solid rock with chambers and tunnels carved out of it. The example
 
 ![A cave chamber seen from above, with the rock cap cut away](/img/screenshots/cave-chamber.png)
 
+![Cave chambers joined by tunnels](/img/screenshots/cave-overview.png)
+
 ![Close-up of a chamber wall with a light anchor and floor scatter](/img/screenshots/cave-closeup.png)
 
 ## The graph

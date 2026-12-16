@@ -114,8 +114,8 @@ namespace UE::MapForge::PCGTests
 		uint64 Checksum = 0;
 		/** Instance-local XY of the scatter that blocks movement (affects navigation: trees, forest rocks). */
 		TArray<FVector2D> Blocking;
-		/** Cosmetic instances (no navigation: grass, clearing rocks at the POI edge). */
-		int32 Cosmetic = 0;
+		/** Instance-local XY of the cosmetic scatter (no navigation: grass, clearing rocks at the POI edge). */
+		TArray<FVector2D> Cosmetic;
 	};
 
 	/** Order-independent summary of every scattered instance (quantized to 1 cm, instance-local). */
@@ -141,7 +141,7 @@ namespace UE::MapForge::PCGTests
 				}
 				else
 				{
-					++Summary.Cosmetic;
+					Summary.Cosmetic.Add(FVector2D(Local));
 				}
 				uint64 H = MeshHash;
 				for (const double V : { Local.X, Local.Y, Local.Z, Scale.X * 100.0, Scale.Z * 100.0 })
@@ -308,9 +308,22 @@ bool FMapForgePCGForestExampleTest::RunTest(const FString& Parameters)
 				P.X, P.Y, PathDistance, POI ? *POI->Id.ToString() : TEXT("-"), POI ? NodeUtil::DistanceToFootprint(*POI, P) : 0.0));
 		}
 	}
-	AddInfo(FString::Printf(TEXT("Blocking scatter: %d, cosmetic: %d"), A.Blocking.Num(), A.Cosmetic));
+	AddInfo(FString::Printf(TEXT("Blocking scatter: %d, cosmetic: %d"), A.Blocking.Num(), A.Cosmetic.Num()));
 	TestEqual(TEXT("No blocking scatter (trees, forest rocks) on a road, trail or river"), OnPath, 0);
 	TestEqual(TEXT("No blocking scatter inside a POI footprint"), InPOI, 0);
+
+	// Grass jittered across a chunk border must see the exclusion there too. The clearing graphs scatter inside POIs on purpose.
+	int32 CosmeticOnPath = 0;
+	for (const FVector2D& P : A.Cosmetic)
+	{
+		if (NodeUtil::DistanceToPathEdges(Shapes, P) <= 0.0
+			&& !Layout.POIs.ContainsByPredicate([&P](const FMapPOI& POI) { return NodeUtil::DistanceToFootprint(POI, P) <= 0.0; }))
+		{
+			++CosmeticOnPath;
+			AddInfo(FString::Printf(TEXT("Cosmetic scatter on a path at (%.0f, %.0f)"), P.X, P.Y));
+		}
+	}
+	TestEqual(TEXT("No cosmetic scatter on a road, trail or river outside POIs"), CosmeticOnPath, 0);
 
 	// Scattered anchors (enemy camps) keep their radius clear.
 	int32 InAnchor = 0, ClearedAnchors = 0;

@@ -92,6 +92,51 @@ void UMapForgeRealizer::Teardown()
 	ResetPreparedData();
 }
 
+TArray<int32> UE::MapForge::GetRealizerApplyOrder(TConstArrayView<const UMapForgeRealizer*> Realizers, TArray<int32>* OutCycles)
+{
+	// Stable Kahn: the first realizer in the list whose dependencies are all placed goes next.
+	const int32 Num = Realizers.Num();
+	TArray<TArray<int32>> DependsOn;
+	DependsOn.SetNum(Num);
+	for (int32 I = 0; I < Num; ++I)
+	{
+		TArray<TSubclassOf<UMapForgeRealizer>> Classes;
+		Realizers[I]->GetDependencies(Classes);
+		for (int32 J = 0; J < Num; ++J)
+		{
+			if (I != J && Classes.ContainsByPredicate([&](const TSubclassOf<UMapForgeRealizer>& C) { return C && Realizers[J]->IsA(C); }))
+			{
+				DependsOn[I].Add(J);
+			}
+		}
+	}
+	TArray<int32> Order;
+	TArray<bool> Placed;
+	Placed.Init(false, Num);
+	while (Order.Num() < Num)
+	{
+		int32 Next = INDEX_NONE;
+		for (int32 I = 0; I < Num && Next == INDEX_NONE; ++I)
+		{
+			if (!Placed[I] && !DependsOn[I].ContainsByPredicate([&Placed](int32 J) { return !Placed[J]; }))
+			{
+				Next = I;
+			}
+		}
+		if (Next == INDEX_NONE)
+		{
+			Next = Placed.IndexOfByKey(false);
+			if (OutCycles)
+			{
+				OutCycles->Add(Next);
+			}
+		}
+		Placed[Next] = true;
+		Order.Add(Next);
+	}
+	return Order;
+}
+
 FString FMapForgeRealizerTiming::ToString() const
 {
 	return FString::Printf(TEXT("%-12s prepare %7.1f ms | apply %7.1f ms (%d frame%s) | async %7.1f ms"),

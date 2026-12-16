@@ -3,6 +3,7 @@
 #include "AssetRegistry/IAssetRegistry.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/World.h"
+#include "MapForgeGameplayTags.h"
 #include "MapForgePCGModule.h"
 #include "MapForgePCGSource.h"
 #include "PCGCommon.h"
@@ -123,6 +124,15 @@ void UMapForgeRealizer_PCGScatter::GetDependencies(TArray<TSubclassOf<UMapForgeR
 {
 	OutDependencies.Add(UMapForgeRealizer_Terrain::StaticClass());
 	OutDependencies.Add(UMapForgeRealizer_Prefabs::StaticClass());
+}
+
+void UMapForgeRealizer_PCGScatter::GetThemeEntries(TArray<FMapForgeThemeEntryUse>& OutEntries) const
+{
+	if (bChunkScatter)
+	{
+		// The default for regions without their own graph. Those can be empty on purpose.
+		OutEntries.Add({ EMapForgeThemeEntryKind::ScatterGraph, MapForgeTags::Theme_Scatter, /*bOptional*/ false });
+	}
 }
 
 void UMapForgeRealizer_PCGScatter::Prepare(FMapForgePrepareContext& Ctx)

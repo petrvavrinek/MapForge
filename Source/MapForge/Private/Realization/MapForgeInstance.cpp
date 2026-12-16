@@ -117,42 +117,12 @@ bool AMapForgeInstance::StartRealization(TSharedPtr<const FMapLayout> InLayout, 
 		return false;
 	}
 
-	// Apply order: stack order, except that a realizer waits for its dependencies (stable Kahn).
-	const int32 Num = Selected.Num();
-	TArray<TArray<int32>> DependsOn;
-	DependsOn.SetNum(Num);
-	for (int32 I = 0; I < Num; ++I)
+	TArray<const UMapForgeRealizer*> ToOrder(Selected);
+	TArray<int32> Cycles;
+	const TArray<int32> Order = UE::MapForge::GetRealizerApplyOrder(ToOrder, &Cycles);
+	for (const int32 Index : Cycles)
 	{
-		TArray<TSubclassOf<UMapForgeRealizer>> Classes;
-		Selected[I]->GetDependencies(Classes);
-		for (int32 J = 0; J < Num; ++J)
-		{
-			if (I != J && Classes.ContainsByPredicate([&](const TSubclassOf<UMapForgeRealizer>& C) { return C && Selected[J]->IsA(C); }))
-			{
-				DependsOn[I].Add(J);
-			}
-		}
-	}
-	TArray<int32> Order;
-	TArray<bool> Placed;
-	Placed.Init(false, Num);
-	while (Order.Num() < Num)
-	{
-		int32 Next = INDEX_NONE;
-		for (int32 I = 0; I < Num && Next == INDEX_NONE; ++I)
-		{
-			if (!Placed[I] && !DependsOn[I].ContainsByPredicate([&Placed](int32 J) { return !Placed[J]; }))
-			{
-				Next = I;
-			}
-		}
-		if (Next == INDEX_NONE)
-		{
-			Next = Placed.IndexOfByKey(false);
-			UE_LOG(LogMapForge, Warning, TEXT("%s: realizer dependency cycle at '%s'; using stack order."), *GetActorNameOrLabel(), *Selected[Next]->GetRealizerName());
-		}
-		Placed[Next] = true;
-		Order.Add(Next);
+		UE_LOG(LogMapForge, Warning, TEXT("%s: realizer dependency cycle at '%s'; using stack order."), *GetActorNameOrLabel(), *Selected[Index]->GetRealizerName());
 	}
 
 	Layout = MoveTemp(InLayout);
@@ -168,6 +138,7 @@ bool AMapForgeInstance::StartRealization(TSharedPtr<const FMapLayout> InLayout, 
 		Realizers.Add(Copy);
 		FMapForgeRealizerTiming& Timing = Stats.Realizers.AddDefaulted_GetRef();
 		Timing.Name = Copy->GetRealizerName();
+		Timing.Template = Selected[Index];
 	}
 	AsyncStartSeconds.Init(0.0, Realizers.Num());
 

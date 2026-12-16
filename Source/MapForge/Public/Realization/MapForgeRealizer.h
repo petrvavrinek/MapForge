@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Components/SceneComponent.h"
 #include "GameFramework/Actor.h"
+#include "GameplayTagContainer.h"
 #include "Layout/MapForgeLayout.h"
 #include "UObject/Object.h"
 
@@ -28,6 +29,23 @@ enum class EMapForgeApplyResult : uint8
 	/** Call Apply again next frame. */
 	Continue,
 	Done
+};
+
+enum class EMapForgeThemeEntryKind : uint8
+{
+	Material,
+	MeshSet,
+	PrefabSet,
+	ScatterGraph
+};
+
+/** A theme entry a realizer looks up with its current settings (see UMapForgeRealizer::GetThemeEntries). */
+struct FMapForgeThemeEntryUse
+{
+	EMapForgeThemeEntryKind Kind = EMapForgeThemeEntryKind::Material;
+	FGameplayTag Tag;
+	/** The realizer still builds its content without the entry (a fallback asset, or the entry is decoration). */
+	bool bOptional = false;
 };
 
 /** Inputs of Prepare. Prepare runs on a worker thread, in parallel with the other realizers' Prepare. */
@@ -123,6 +141,13 @@ public:
 
 	/** Realizer classes whose Apply must finish before this one's Apply starts (if they are in the stack). */
 	virtual void GetDependencies(TArray<TSubclassOf<UMapForgeRealizer>>& OutDependencies) const {}
+
+	/**
+	 * Theme entries this realizer looks up whatever the layout contains.
+	 * The Map Type editor reports those its theme does not have.
+	 * Leave out lookups that depend on the layout (e.g. POI prefabs): warn about them in Prepare.
+	 */
+	virtual void GetThemeEntries(TArray<FMapForgeThemeEntryUse>& OutEntries) const {}
 
 	/**
 	 * Position in UMapForgeMapType::ResetToDefaultRealizers (ascending), or INDEX_NONE to stay out of the default outdoor stack.
@@ -241,6 +266,9 @@ struct MAPFORGE_API FMapForgeRealizerTiming
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "MapForge|Realization")
 	double AsyncMilliseconds = 0.0;
 
+	/** The Map Type's realizer these timings belong to (a run works on copies). */
+	TWeakObjectPtr<const UMapForgeRealizer> Template;
+
 	FString ToString() const;
 };
 
@@ -288,3 +316,13 @@ struct MAPFORGE_API FMapForgeRealizationStats
 	/** One line per realizer plus a summary line. */
 	TArray<FString> ToLines() const;
 };
+
+namespace UE::MapForge
+{
+	/**
+	 * The order a run applies these realizers in, as indices: list order, except that a realizer waits for the ones it depends on.
+	 * Realizers in a dependency cycle keep their list order.
+	 * Their indices are added to OutCycles if it is set.
+	 */
+	MAPFORGE_API TArray<int32> GetRealizerApplyOrder(TConstArrayView<const UMapForgeRealizer*> Realizers, TArray<int32>* OutCycles = nullptr);
+}

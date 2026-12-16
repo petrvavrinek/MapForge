@@ -125,6 +125,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "1"))
 	float BoxHeight = 2000.f;
 
+	/**
+	 * How far past the chunk border the exclusion reaches, cm.
+	 * A mask point belongs to the chunk of its grid cell but may be jittered across the border, by up to half its spacing: use at least half the widest
+	 * spacing plus the point extents.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
+	float Margin = 1000.f;
+
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("GetMapForgeExclusion"); }
 	virtual FText GetDefaultNodeTitle() const override;

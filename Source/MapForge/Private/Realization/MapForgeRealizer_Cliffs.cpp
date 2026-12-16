@@ -22,6 +22,13 @@ void UMapForgeRealizer_Cliffs::GetDependencies(TArray<TSubclassOf<UMapForgeReali
 	OutDependencies.Add(UMapForgeRealizer_Terrain::StaticClass());
 }
 
+void UMapForgeRealizer_Cliffs::GetThemeEntries(TArray<FMapForgeThemeEntryUse>& OutEntries) const
+{
+	// Plateau pieces stand in for missing rim pieces.
+	OutEntries.Add({ EMapForgeThemeEntryKind::MeshSet, PlateauTag, /*bOptional*/ false });
+	OutEntries.Add({ EMapForgeThemeEntryKind::MeshSet, RimTag, /*bOptional*/ true });
+}
+
 void UMapForgeRealizer_Cliffs::Prepare(FMapForgePrepareContext& Ctx)
 {
 	using namespace UE::MapForge;

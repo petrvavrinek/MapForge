@@ -7,10 +7,12 @@
 class AMapForgePreviewActor;
 class FMapForgePreviewViewportClient;
 class UMapForgeGraph;
+class UMapForgeMapType;
 
 /**
- * The graph editor's Preview tab: a private preview scene with a transient AMapForgePreviewActor that generates the edited graph.
- * Seed / Reroll / Frame controls float over the viewport; overlay settings are in Preview Settings.
+ * Preview of the graph editor and the Map Type editor: a private preview scene with a transient AMapForgePreviewActor.
+ * It generates either the edited graph (layout only) or a whole Map Type, whose scene is lit and can run every realizer, PCG included.
+ * Seed / Reroll / Frame controls float over the viewport; the owning editor has the overlay settings.
  */
 class SMapForgePreviewViewport : public SEditorViewport
 {
@@ -18,7 +20,8 @@ public:
 	SLATE_BEGIN_ARGS(SMapForgePreviewViewport) {}
 	SLATE_END_ARGS()
 
-	void Construct(const FArguments& InArgs, UMapForgeGraph* InGraph);
+	/** Set one of them. */
+	void Construct(const FArguments& InArgs, UMapForgeGraph* InGraph, UMapForgeMapType* InMapType = nullptr);
 	virtual ~SMapForgePreviewViewport() override;
 
 	AMapForgePreviewActor* GetPreviewActor() const;
@@ -27,6 +30,8 @@ public:
 	void Generate();
 	/** Frames the whole map. */
 	void FrameMap();
+	/** Sun shadows of the Map Type scene. Off for maps under a roof, which would be black seen from above. */
+	void SetSunShadows(bool bCast);
 
 	//~ SEditorViewport
 	virtual void OnFocusViewportToSelection() override { FrameMap(); }
@@ -39,7 +44,7 @@ private:
 	FText GetStatusText() const;
 	void OnPreviewGenerated(AMapForgePreviewActor* Actor, const struct FMapForgeGenerateResult& Result);
 
-	FPreviewScene PreviewScene;
+	TUniquePtr<FPreviewScene> PreviewScene;
 	TSharedPtr<FMapForgePreviewViewportClient> ViewportClient;
 	TWeakObjectPtr<AMapForgePreviewActor> PreviewActor;
 	bool bFramedOnce = false;

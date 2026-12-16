@@ -161,6 +161,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "MapForge|CaveWalls|Cutaway", meta = (ClampMin = "0"))
 	float CutawayFadeTime = 0.2f;
 
+	virtual void GetThemeEntries(TArray<FMapForgeThemeEntryUse>& OutEntries) const override;
 	virtual void Prepare(FMapForgePrepareContext& Ctx) override;
 	virtual EMapForgeApplyResult Apply(FMapForgeApplyContext& Ctx) override;
 	virtual bool IsAsyncWorkPending() const override;

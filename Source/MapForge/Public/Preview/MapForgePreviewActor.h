@@ -51,6 +51,12 @@ public:
 	UFUNCTION(CallInEditor, Category = "MapForge|Preview")
 	void Clear();
 
+	/** Builds the last layout again with the Map Type's current realizers and theme, without generating it. */
+	void RealizeAgain();
+
+	/** Draws the overlays again after their settings changed. */
+	void RedrawOverlays() { Redraw(); }
+
 	/**
 	 * Starts Play In Editor in this level with this Map Type and seed: only this preview generates there (other preview actors stay idle), realizes everything,
 	 * and the players start at the layout's PlayerStart.
@@ -219,6 +225,10 @@ public:
 	/** Broadcast on the game thread when any preview actor finishes a generation (also failed ones). */
 	DECLARE_MULTICAST_DELEGATE_TwoParams(FOnPreviewGenerated, AMapForgePreviewActor* /*Actor*/, const FMapForgeGenerateResult& /*Result*/);
 	static FOnPreviewGenerated OnPreviewGenerated;
+
+	/** Broadcast on the game thread when a preview actor's realization finished. GetInstance()->GetStats() has its timings and messages. */
+	DECLARE_MULTICAST_DELEGATE_OneParam(FOnPreviewRealized, AMapForgePreviewActor* /*Actor*/);
+	static FOnPreviewRealized OnPreviewRealized;
 
 	/** Bound by the MapForge editor module: starts the "Play this seed" PIE session. */
 	DECLARE_DELEGATE_OneParam(FOnPlaySeedRequested, AMapForgePreviewActor* /*Actor*/);

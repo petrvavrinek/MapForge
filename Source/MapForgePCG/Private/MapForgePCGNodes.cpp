@@ -326,8 +326,8 @@ bool FMapForgePCGGetExclusionElement::ExecuteInternal(FPCGContext* Context) cons
 	}
 
 	const double Cell = Settings->CellSize > 0.f ? double(Settings->CellSize) : FMath::Max(double(Mask->CellSize), 25.0);
-	// One cell of margin: scatter near the chunk border must also see the exclusion just across it.
-	const FBox2D Area = Source->Bounds.ExpandBy(Cell);
+	// Points jittered across the chunk border must also see the exclusion there.
+	const FBox2D Area = Source->Bounds.ExpandBy(FMath::Max(double(Settings->Margin), Cell));
 	const FVector2D Origin = GridOrigin(Layout);
 	int32 X0, X1, Y0, Y1;
 	CellRange(Origin.X, Cell, Area.Min.X, Area.Max.X, X0, X1);

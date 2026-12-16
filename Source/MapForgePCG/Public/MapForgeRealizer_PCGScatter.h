@@ -71,6 +71,7 @@ public:
 	virtual void GetDependencies(TArray<TSubclassOf<UMapForgeRealizer>>& OutDependencies) const override;
 	virtual void GatherPrewarmAssets(TArray<FSoftObjectPath>& InOutPaths) const override;
 	virtual int32 GetDefaultStackOrder() const override { return 50; }
+	virtual void GetThemeEntries(TArray<FMapForgeThemeEntryUse>& OutEntries) const override;
 	virtual void Prepare(FMapForgePrepareContext& Ctx) override;
 	virtual EMapForgeApplyResult Apply(FMapForgeApplyContext& Ctx) override;
 	virtual bool IsAsyncWorkPending() const override;

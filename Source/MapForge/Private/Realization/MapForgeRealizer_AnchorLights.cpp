@@ -16,6 +16,11 @@ UMapForgeRealizer_AnchorLights::UMapForgeRealizer_AnchorLights()
 	MeshTag = MapForgeTags::Theme_Light;
 }
 
+void UMapForgeRealizer_AnchorLights::GetThemeEntries(TArray<FMapForgeThemeEntryUse>& OutEntries) const
+{
+	OutEntries.Add({ EMapForgeThemeEntryKind::MeshSet, MeshTag, /*bOptional*/ true });
+}
+
 void UMapForgeRealizer_AnchorLights::Prepare(FMapForgePrepareContext& Ctx)
 {
 	using namespace UE::MapForge;

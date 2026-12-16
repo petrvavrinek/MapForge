@@ -92,6 +92,7 @@ public:
 
 	virtual EMapForgeRealizerStage GetStage() const override { return EMapForgeRealizerStage::Terrain; }
 	virtual int32 GetDefaultStackOrder() const override { return 0; }
+	virtual void GetThemeEntries(TArray<FMapForgeThemeEntryUse>& OutEntries) const override;
 	virtual void Prepare(FMapForgePrepareContext& Ctx) override;
 	virtual EMapForgeApplyResult Apply(FMapForgeApplyContext& Ctx) override;
 	virtual bool IsAsyncWorkPending() const override;

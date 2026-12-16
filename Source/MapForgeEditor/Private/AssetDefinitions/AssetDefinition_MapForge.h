@@ -18,7 +18,7 @@ public:
 	virtual EAssetCommandResult OpenAssets(const FAssetOpenArgs& OpenArgs) const override;
 };
 
-/** Content Browser entry for Map Types: "MapForge > Map Type". Opens in the default property editor. */
+/** Content Browser entry for Map Types: "MapForge > Map Type". Opens the Map Type editor. */
 UCLASS()
 class UAssetDefinition_MapForgeMapType : public UAssetDefinitionDefault
 {
@@ -29,6 +29,7 @@ public:
 	virtual FLinearColor GetAssetColor() const override;
 	virtual TSoftClassPtr<UObject> GetAssetClass() const override;
 	virtual TConstArrayView<FAssetCategoryPath> GetAssetCategories() const override;
+	virtual EAssetCommandResult OpenAssets(const FAssetOpenArgs& OpenArgs) const override;
 };
 
 /** Content Browser entry for themes: "MapForge > Theme". Opens in the default property editor. */

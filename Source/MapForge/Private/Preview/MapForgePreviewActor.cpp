@@ -25,6 +25,7 @@
 
 #if WITH_EDITOR
 AMapForgePreviewActor::FOnPreviewGenerated AMapForgePreviewActor::OnPreviewGenerated;
+AMapForgePreviewActor::FOnPreviewRealized AMapForgePreviewActor::OnPreviewRealized;
 AMapForgePreviewActor::FOnPlaySeedRequested AMapForgePreviewActor::OnPlaySeedRequested;
 FString AMapForgePreviewActor::PlaySeedActorPath;
 #endif
@@ -148,6 +149,14 @@ void AMapForgePreviewActor::Clear()
 	TotalMilliseconds = 0.f;
 	NodeTimings.Reset();
 	Messages.Reset();
+	Redraw();
+}
+
+void AMapForgePreviewActor::RealizeAgain()
+{
+	Status = GenerationStatus;
+	GenerateStartSeconds = 0.0;
+	Realize();
 	Redraw();
 }
 
@@ -303,9 +312,8 @@ void AMapForgePreviewActor::PostEditChangeProperty(FPropertyChangedEvent& Proper
 	if (PropertyChangedEvent.GetMemberPropertyName() == GET_MEMBER_NAME_CHECKED(ThisClass, Stage))
 	{
 		// Re-realize the cached layout at the new stage; no need to regenerate it.
-		Status = GenerationStatus;
-		GenerateStartSeconds = 0.0;
-		Realize();
+		RealizeAgain();
+		return;
 	}
 	// Overlay toggles and draw settings only need a redraw of the cached result.
 	Redraw();
@@ -468,6 +476,9 @@ void AMapForgePreviewActor::OnInstanceRealized(AMapForgeInstance* InInstance)
 	}
 	// Terrain replaces the heightfield grid overlay.
 	Redraw();
+#if WITH_EDITOR
+	OnPreviewRealized.Broadcast(this);
+#endif
 
 	UWorld* World = GetWorld();
 	if (bPlacePlayersAtStart && World && World->IsGameWorld() && LastResult.IsValid())

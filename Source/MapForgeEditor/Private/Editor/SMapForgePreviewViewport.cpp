@@ -1,11 +1,16 @@
 #include "Editor/SMapForgePreviewViewport.h"
 
+#include "Components/DirectionalLightComponent.h"
+#include "Components/SkyLightComponent.h"
 #include "EditorViewportClient.h"
+#include "Engine/Engine.h"
+#include "Engine/TextureCube.h"
 #include "Engine/World.h"
 #include "Graph/MapForgeExecutor.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Settings/EditorViewportSettings.h"
 #include "Graph/MapForgeGraph.h"
+#include "MapForgeMapType.h"
 #include "Preview/MapForgePreviewActor.h"
 #include "Styling/AppStyle.h"
 #include "Widgets/Input/SButton.h"
@@ -25,6 +30,55 @@ namespace UE::MapForge::Editor::Private
 	/** Maps are hundreds of metres across; the level editor's default (1) crawls. */
 	constexpr float DefaultCameraSpeed = 64.f;
 }
+
+/**
+ * A preview scene whose world has the same subsystems as a level open in the editor.
+ * Asset preview worlds do not create them, and without UPCGSubsystem the scatter realizer builds nothing.
+ */
+class FMapForgeMapPreviewScene : public FPreviewScene
+{
+public:
+	FMapForgeMapPreviewScene()
+		: FPreviewScene(ConstructionValues().SetCreateDefaultLighting(false))
+	{
+		UWorld* Unused = PreviewWorld;
+		Unused->CleanupWorld();
+		GEngine->DestroyWorldContext(Unused);
+		Unused->ReleasePhysicsScene();
+
+		PreviewWorld = NewObject<UWorld>(GetTransientPackage(), NAME_None, RF_Transient);
+		// Subsystems look at the world type while the world initializes. Afterwards it is an ordinary asset preview world.
+		PreviewWorld->WorldType = EWorldType::Editor;
+		GEngine->CreateNewWorldContext(EWorldType::EditorPreview).SetCurrentWorld(PreviewWorld);
+		PreviewWorld->InitializeNewWorld(UWorld::InitializationValues()
+			.AllowAudioPlayback(false)
+			.CreatePhysicsScene(true)
+			.RequiresHitProxies(true)
+			.CreateNavigation(false)
+			.CreateAISystem(false)
+			.ShouldSimulatePhysics(false)
+			.EnableTraceCollision(true)
+			.SetTransactional(false));
+		PreviewWorld->WorldType = EWorldType::EditorPreview;
+		PreviewWorld->InitializeActorsForPlay(FURL());
+
+		DirectionalLight = NewObject<UDirectionalLightComponent>(GetTransientPackage(), NAME_None, RF_Transient);
+		DirectionalLight->Intensity = UE_PI;
+		DirectionalLight->LightColor = FColor(255, 246, 232);
+		DirectionalLight->Mobility = EComponentMobility::Movable;
+		// Seen from far above: cover the whole map.
+		DirectionalLight->DynamicShadowDistanceMovableLight = 80000.f;
+		AddComponent(DirectionalLight, FTransform(FRotator(-48.f, -60.f, 0.f)));
+
+		SkyLight = NewObject<USkyLightComponent>(GetTransientPackage(), NAME_None, RF_Transient);
+		SkyLight->bLowerHemisphereIsBlack = false;
+		SkyLight->SourceType = ESkyLightSourceType::SLS_SpecifiedCubemap;
+		SkyLight->Cubemap = LoadObject<UTextureCube>(nullptr, TEXT("/Engine/EngineResources/GrayLightTextureCube.GrayLightTextureCube"));
+		SkyLight->Intensity = 2.f;
+		SkyLight->Mobility = EComponentMobility::Movable;
+		AddComponent(SkyLight, FTransform::Identity);
+	}
+};
 
 /** Perspective camera over the preview scene; ticks the scene's world (labels, line batches). */
 class FMapForgePreviewViewportClient : public FEditorViewportClient
@@ -100,14 +154,20 @@ public:
 	TWeakObjectPtr<AMapForgePreviewActor> PreviewActor;
 };
 
-void SMapForgePreviewViewport::Construct(const FArguments& InArgs, UMapForgeGraph* InGraph)
+void SMapForgePreviewViewport::Construct(const FArguments& InArgs, UMapForgeGraph* InGraph, UMapForgeMapType* InMapType)
 {
-	// The preview scene's directional light is enough for the labels; the overlays are unlit lines.
+	// Layout overlays are unlit lines: the default scene's light is enough for their labels.
+	PreviewScene = InMapType ? MakeUnique<FMapForgeMapPreviewScene>() : MakeUnique<FPreviewScene>();
 	FActorSpawnParameters Params;
 	Params.ObjectFlags = RF_Transient;
-	Params.Name = MakeUniqueObjectName(PreviewScene.GetWorld()->PersistentLevel, AMapForgePreviewActor::StaticClass(), TEXT("MapForgeGraphPreview"));
-	AMapForgePreviewActor* Actor = PreviewScene.GetWorld()->SpawnActor<AMapForgePreviewActor>(Params);
+	Params.Name = MakeUniqueObjectName(PreviewScene->GetWorld()->PersistentLevel, AMapForgePreviewActor::StaticClass(), TEXT("MapForgeGraphPreview"));
+	AMapForgePreviewActor* Actor = PreviewScene->GetWorld()->SpawnActor<AMapForgePreviewActor>(Params);
 	Actor->SetGraphOverride(InGraph);
+	if (InMapType)
+	{
+		Actor->MapType = InMapType;
+		Actor->Stage = EMapForgePreviewStage::Full;
+	}
 	PreviewActor = Actor;
 
 	PreviewGeneratedHandle = AMapForgePreviewActor::OnPreviewGenerated.AddSP(this, &SMapForgePreviewViewport::OnPreviewGenerated);
@@ -135,7 +195,7 @@ AMapForgePreviewActor* SMapForgePreviewViewport::GetPreviewActor() const
 
 TSharedRef<FEditorViewportClient> SMapForgePreviewViewport::MakeEditorViewportClient()
 {
-	ViewportClient = MakeShared<FMapForgePreviewViewportClient>(PreviewScene, SharedThis(this));
+	ViewportClient = MakeShared<FMapForgePreviewViewportClient>(*PreviewScene, SharedThis(this));
 	ViewportClient->PreviewActor = PreviewActor;
 	return ViewportClient.ToSharedRef();
 }
@@ -281,9 +341,45 @@ void SMapForgePreviewViewport::FrameMap()
 		MinZ = Range.X;
 		MaxZ = Range.Y;
 	}
+	FBox2D Area = Bounds;
+	const FMapHeightField& Field = Result->Layout.HeightField;
+	if (Field.NumVertsX > 1 && Field.NumVertsY > 1)
+	{
+		// The ground reaches past the playable bounds.
+		Area += Field.Origin;
+		Area += Field.GetVertexPosition(Field.NumVertsX - 1, Field.NumVertsY - 1);
+	}
 	const FVector Origin = Actor->GetActorLocation();
-	const FBox Box(Origin + FVector(Bounds.Min.X, Bounds.Min.Y, MinZ), Origin + FVector(Bounds.Max.X, Bounds.Max.Y, MaxZ));
-	ViewportClient->FocusViewportOnBox(Box, /*bInstant*/ true);
+	const FBox Box(Origin + FVector(Area.Min.X, Area.Min.Y, MinZ), Origin + FVector(Area.Max.X, Area.Max.Y, MaxZ));
+
+	// The nearest distance, looking the current way, at which every corner of the box is in view. FocusViewportOnBox fits a sphere, which cuts flat maps off.
+	const FIntPoint Size = ViewportClient->Viewport ? ViewportClient->Viewport->GetSizeXY() : FIntPoint::ZeroValue;
+	const double Aspect = Size.X > 0 && Size.Y > 0 ? double(Size.X) / Size.Y : 1.6;
+	constexpr double Margin = 0.92;
+	const double TanX = FMath::Tan(FMath::DegreesToRadians(ViewportClient->ViewFOV * 0.5)) * Margin;
+	const double TanY = TanX / Aspect;
+	const FRotationMatrix Axes(ViewportClient->GetViewRotation());
+	double Distance = 1000.0;
+	for (int32 I = 0; I < 8; ++I)
+	{
+		const FVector Corner = FVector((I & 1) ? Box.Max.X : Box.Min.X, (I & 2) ? Box.Max.Y : Box.Min.Y, (I & 4) ? Box.Max.Z : Box.Min.Z) - Box.GetCenter();
+		const double Forward = FVector::DotProduct(Corner, Axes.GetScaledAxis(EAxis::X));
+		const double Right = FMath::Abs(FVector::DotProduct(Corner, Axes.GetScaledAxis(EAxis::Y)));
+		const double Up = FMath::Abs(FVector::DotProduct(Corner, Axes.GetScaledAxis(EAxis::Z)));
+		Distance = FMath::Max3(Distance, Right / TanX - Forward, Up / TanY - Forward);
+	}
+	ViewportClient->ToggleOrbitCamera(false);
+	ViewportClient->SetViewLocation(Box.GetCenter() - Axes.GetScaledAxis(EAxis::X) * Distance);
+	ViewportClient->SetLookAtLocation(Box.GetCenter());
+	ViewportClient->Invalidate();
+}
+
+void SMapForgePreviewViewport::SetSunShadows(bool bCast)
+{
+	if (PreviewScene->DirectionalLight)
+	{
+		PreviewScene->DirectionalLight->SetCastShadows(bCast);
+	}
 }
 
 void SMapForgePreviewViewport::OnPreviewGenerated(AMapForgePreviewActor* Actor, const FMapForgeGenerateResult& Result)

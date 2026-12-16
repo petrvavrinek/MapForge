@@ -96,6 +96,12 @@ void UMapForgeRealizer_Water::GetDependencies(TArray<TSubclassOf<UMapForgeRealiz
 	OutDependencies.Add(UMapForgeRealizer_Terrain::StaticClass());
 }
 
+void UMapForgeRealizer_Water::GetThemeEntries(TArray<FMapForgeThemeEntryUse>& OutEntries) const
+{
+	OutEntries.Add({ EMapForgeThemeEntryKind::Material, RiverMaterialTag, !FallbackMaterial.IsNull() });
+	OutEntries.Add({ EMapForgeThemeEntryKind::Material, LakeMaterialTag, !FallbackMaterial.IsNull() });
+}
+
 void UMapForgeRealizer_Water::Prepare(FMapForgePrepareContext& Ctx)
 {
 	using namespace UE::MapForge;

@@ -1,38 +1,570 @@
-/* MapForge docs theme: forge orange on slate. */
+/*
+ * MapForge docs theme: a survey map sheet.
+ * Day is printed on white paper, night is the same map in forest green.
+ * Magenta is the colour of a route and means "you can go there": links, the current page, the main action.
+ */
 :root {
-  --ifm-color-primary: #c2410c;
-  --ifm-color-primary-dark: #af3a0b;
-  --ifm-color-primary-darker: #a5370a;
-  --ifm-color-primary-darkest: #882d08;
-  --ifm-color-primary-light: #d5470d;
-  --ifm-color-primary-lighter: #df4a0e;
-  --ifm-color-primary-lightest: #f05f24;
-  --ifm-code-font-size: 92%;
-  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.1);
+  --map-paper: #ffffff;
+  --map-ink: #16302c;
+  --map-muted: #546b64;
+  --map-land: #eef4e8;
+  --map-line: #cfdcc9;
+  --map-wood: #cfe5b9;
+  --map-wood-symbol: #4f9160;
+  --map-meadow: #f3f6dc;
+  --map-marsh: #d3e7da;
+  --map-water: #5aa9dc;
+  --map-road: #b31b5e;
+  --map-trail: #a0602a;
+  --map-contour: #c98a4b;
+  --map-camp: #16302c;
+
+  --ifm-color-primary: #b31b5e;
+  --ifm-color-primary-dark: #a11855;
+  --ifm-color-primary-darker: #981750;
+  --ifm-color-primary-darkest: #7d1342;
+  --ifm-color-primary-light: #c51e67;
+  --ifm-color-primary-lighter: #ce1f6c;
+  --ifm-color-primary-lightest: #e02c7b;
+
+  --ifm-font-family-base: 'Overpass Variable', system-ui, sans-serif;
+  --ifm-font-family-monospace: 'Overpass Mono Variable', ui-monospace, Consolas, monospace;
+  --ifm-font-size-base: 106.25%;
+  --ifm-line-height-base: 1.62;
+  --ifm-code-font-size: 90%;
+  --ifm-heading-font-weight: 800;
+  --ifm-heading-line-height: 1.12;
+  --ifm-h1-font-size: 2.9rem;
+  --ifm-h2-font-size: 1.8rem;
+  --ifm-h3-font-size: 1.3rem;
+
+  --ifm-background-color: var(--map-paper);
+  --ifm-background-surface-color: var(--map-paper);
+  --ifm-font-color-base: var(--map-ink);
+  --ifm-heading-color: var(--map-ink);
+  --ifm-color-content-secondary: var(--map-muted);
+  --ifm-global-radius: 4px;
+  --ifm-toc-border-color: transparent;
+  --ifm-hr-border-color: var(--map-line);
+  --ifm-link-hover-decoration: underline;
+  --ifm-code-background: var(--map-land);
+  --ifm-code-border-radius: 3px;
+
+  --ifm-navbar-height: 4.25rem;
+  --ifm-navbar-shadow: none;
+  --ifm-navbar-background-color: var(--map-paper);
+  --ifm-navbar-link-color: var(--map-ink);
+  --ifm-footer-background-color: var(--map-land);
+  --ifm-footer-color: var(--map-muted);
+  --ifm-footer-link-color: var(--map-ink);
+  --ifm-footer-title-color: var(--map-ink);
+
+  --ifm-menu-color: var(--map-ink);
+  --ifm-menu-color-background-hover: var(--map-land);
+  --ifm-menu-color-background-active: transparent;
+
+  --ifm-table-background: transparent;
+  --ifm-table-stripe-background: transparent;
+  --ifm-table-border-color: var(--map-line);
+
+  --docusaurus-highlighted-code-line-bg: rgba(179, 27, 94, 0.1);
+
+  /* Pin colours of the graph editor (MapForgeEdGraphSchema.cpp). */
+  --pin-Domain: #f9956c;
+  --pin-Points: #f3d52e;
+  --pin-Regions: #6fd27d;
+  --pin-Graph: #b9c4bf;
+  --pin-Paths: #f5ad2f;
+  --pin-HeightField: #c39a62;
+  --pin-Mask: #c987ee;
+  --pin-POIs: #f484c0;
+  --pin-Portals: #3fd8d1;
+  --pin-Anchors: #f16868;
+  --pin-RoomGraph: #86a7f7;
+  --pin-Layout: var(--map-ink);
 }
 
-[data-theme='dark'] {
-  --ifm-color-primary: #fb923c;
-  --ifm-color-primary-dark: #fa7d1a;
-  --ifm-color-primary-darker: #fa730a;
-  --ifm-color-primary-darkest: #d25e04;
-  --ifm-color-primary-light: #fca75e;
-  --ifm-color-primary-lighter: #fcb16e;
-  --ifm-color-primary-lightest: #fdcfa4;
-  --ifm-background-color: #14161a;
-  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.3);
+/* `html` is needed to win over the framework's own dark colours. */
+html[data-theme='dark'] {
+  --map-paper: #122420;
+  --map-ink: #e3eee6;
+  --map-muted: #9db3a8;
+  --map-land: #193029;
+  --map-line: #2f4c42;
+  --map-wood: #24473a;
+  --map-wood-symbol: #5f9f74;
+  --map-meadow: #2d4435;
+  --map-marsh: #23484a;
+  --map-water: #4a9fce;
+  --map-road: #ff86ae;
+  --map-trail: #e2ad72;
+  --map-contour: #8d6f4b;
+  --map-camp: #f6d27a;
+
+  --ifm-background-color: var(--map-paper);
+  --ifm-background-surface-color: var(--map-paper);
+  --ifm-font-color-base: var(--map-ink);
+  --ifm-navbar-background-color: var(--map-paper);
+  --ifm-footer-background-color: var(--map-land);
+  --ifm-code-background: #21403a;
+  --ifm-table-stripe-background: transparent;
+  --ifm-toc-border-color: transparent;
+  --ifm-hr-border-color: var(--map-line);
+
+  --ifm-color-primary: #ff86ae;
+  --ifm-color-primary-dark: #ff6598;
+  --ifm-color-primary-darker: #ff9dbd;
+  --ifm-color-primary-darkest: #ffb9d0;
+  --ifm-color-primary-light: #ff9dbd;
+  --ifm-color-primary-lighter: #ffabc7;
+  --ifm-color-primary-lightest: #ffc9db;
+
+  --docusaurus-highlighted-code-line-bg: rgba(255, 134, 174, 0.14);
 }
 
-/* Screenshots: framed, never wider than the column. */
+html {
+  text-rendering: optimizeLegibility;
+}
+
+:focus-visible {
+  outline: 3px solid var(--map-water);
+  outline-offset: 2px;
+}
+
+/* Navbar. Its lower edge is the scale bar of a map sheet. */
+.navbar {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.navbar::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 5px;
+  border-block: 1px solid var(--map-ink);
+  background: repeating-linear-gradient(to right, var(--map-ink) 0 4rem, transparent 4rem 8rem);
+  content: '';
+}
+
+.navbar__title {
+  font-size: 1.35rem;
+  font-weight: 850;
+  letter-spacing: -0.015em;
+}
+
+.navbar__link {
+  font-weight: 600;
+}
+
+.navbar__link--active {
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 0.4em;
+}
+
+/* Sidebar. The current page is a stop on a route; nested pages hang on a footpath. */
+.theme-doc-sidebar-container {
+  border-right: 0 !important;
+}
+
+.theme-doc-sidebar-menu {
+  font-size: 0.96rem;
+}
+
+.menu__link {
+  padding-block: 0.32rem;
+}
+
+.menu__list .menu__list {
+  margin-left: 0.95rem;
+  padding-left: 0.55rem;
+  border-left: 2px dashed var(--map-line);
+}
+
+.menu__list-item-collapsible .menu__link {
+  font-weight: 700;
+}
+
+.menu__link--active:not(.menu__link--sublist) {
+  position: relative;
+  font-weight: 700;
+}
+
+.menu__list .menu__list .menu__link--active:not(.menu__link--sublist)::before {
+  position: absolute;
+  top: 50%;
+  left: calc(-0.55rem - 7px);
+  width: 12px;
+  height: 12px;
+  border: 3px solid var(--map-road);
+  border-radius: 50%;
+  background: var(--map-paper);
+  content: '';
+  transform: translateY(-50%);
+}
+
+.menu__list-item-collapsible--active,
+.menu__link--sublist.menu__link--active {
+  color: var(--map-ink);
+}
+
+/* Page. */
+.breadcrumbs__link {
+  padding-inline: 0.3rem;
+  background: none !important;
+  color: var(--map-muted);
+  font-size: 0.9rem;
+}
+
+.breadcrumbs__item--active .breadcrumbs__link {
+  color: var(--map-ink);
+}
+
+.table-of-contents {
+  font-size: 0.88rem;
+}
+
+.table-of-contents__link {
+  color: var(--map-muted);
+}
+
+.table-of-contents__link--active {
+  color: var(--map-ink);
+  font-weight: 700;
+}
+
+.markdown h1:first-child {
+  margin-bottom: 1.4rem;
+  letter-spacing: -0.025em;
+}
+
+.markdown > h2 {
+  margin-top: 3.4rem;
+  letter-spacing: -0.012em;
+}
+
+.markdown > h3 {
+  margin-top: 2.3rem;
+}
+
+.markdown > p,
+.markdown > ul,
+.markdown > ol {
+  max-width: 46rem;
+}
+
+/* Screenshots use the whole column. */
+.markdown > p:has(> img) {
+  max-width: none;
+}
+
+/* The first paragraph says what the page is about. */
+.markdown > header + p {
+  font-size: 1.16rem;
+  line-height: 1.5;
+}
+
+.markdown a:not(.hash-link) {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentcolor 40%, transparent);
+  text-underline-offset: 0.18em;
+}
+
+.markdown a:not(.hash-link):hover {
+  text-decoration-color: currentcolor;
+}
+
+/* No ligatures: `->` must look like what you type. */
+code,
+pre {
+  font-variant-ligatures: none;
+  font-feature-settings: 'liga' 0, 'calt' 0, 'dlig' 0;
+}
+
+code {
+  border: 0;
+  padding: 0.12em 0.32em;
+}
+
+.markdown a code {
+  color: inherit;
+}
+
+/* Screenshots open at full size (clientModules/enlargeImages.ts). */
 .markdown img {
-  border-radius: 6px;
-  border: 1px solid var(--ifm-color-emphasis-300);
+  display: block;
   max-width: 100%;
+  border-radius: 4px;
+  cursor: zoom-in;
 }
 
+.enlarged-image {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 3.5rem 1.5rem 1.5rem;
+  border: 0;
+  background: rgba(10, 24, 21, 0.94);
+  cursor: zoom-out;
+}
+
+.enlarged-image img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  margin: 0 auto;
+}
+
+.enlarged-image button {
+  position: absolute;
+  top: 0.8rem;
+  right: 1.5rem;
+  padding: 0.4rem 0.9rem;
+  border: 2px solid #e3eee6;
+  border-radius: 4px;
+  background: none;
+  color: #e3eee6;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Tables: rows only, the first column names the thing. */
 .markdown table {
   display: table;
   width: 100%;
+  font-size: 0.94rem;
+  line-height: 1.45;
+}
+
+.markdown table th,
+.markdown table td {
+  padding: 0.6rem 1.2rem 0.6rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--map-line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.markdown table tr {
+  border: 0;
+}
+
+.markdown table thead th {
+  border-bottom: 2px solid var(--map-ink);
+  color: var(--map-ink);
+}
+
+.markdown table td:first-child {
+  font-weight: 650;
+}
+
+.markdown table td:last-child,
+.markdown table th:last-child {
+  padding-right: 0;
+}
+
+.markdown table td img {
+  margin-top: 0.3rem;
+}
+
+/* Pins of graph nodes (rehype/nodePins.ts). */
+.pin-dot {
+  --pin: var(--map-muted);
+  display: inline-block;
+  flex: none;
+  width: 0.8em;
+  height: 0.8em;
+  margin-right: 0.55em;
+  border: 0.22em solid var(--pin);
+  border-radius: 50%;
+  background: var(--pin);
+}
+
+.pin-type {
+  white-space: nowrap;
+}
+
+.pin-dot--optional {
+  background: transparent;
+}
+
+.pin-Domain { --pin: var(--pin-Domain); }
+.pin-Points { --pin: var(--pin-Points); }
+.pin-Regions { --pin: var(--pin-Regions); }
+.pin-Graph { --pin: var(--pin-Graph); }
+.pin-Paths { --pin: var(--pin-Paths); }
+.pin-HeightField { --pin: var(--pin-HeightField); }
+.pin-Mask { --pin: var(--pin-Mask); }
+.pin-POIs { --pin: var(--pin-POIs); }
+.pin-Portals { --pin: var(--pin-Portals); }
+.pin-Anchors { --pin: var(--pin-Anchors); }
+.pin-RoomGraph { --pin: var(--pin-RoomGraph); }
+.pin-Layout { --pin: var(--pin-Layout); }
+
+.node-pins {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+  max-width: 45rem;
+  margin: 1.4rem 0.4rem 1.8rem;
+  padding: 0.85rem 0 1rem;
+  border-radius: 8px;
+  background: var(--map-land);
+  line-height: 1.35;
+}
+
+.node-pins p,
+.node-pins ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.node-pins li {
+  display: flex;
+  align-items: baseline;
+  margin-top: 0.45rem;
+}
+
+.node-pins .pin-dot {
+  align-self: center;
+}
+
+.node-pins .node-pins__title,
+.node-pins__none {
+  padding-inline: 1.15rem;
+}
+
+.node-pins__title {
+  color: var(--map-muted);
+  font-size: 0.88rem;
+}
+
+.node-pins__none {
+  color: var(--map-muted);
+}
+
+.node-pins__name {
+  font-weight: 700;
+}
+
+.node-pins__type,
+.node-pins__note {
+  margin-left: 0.5em;
+  color: var(--map-muted);
+  font-size: 0.88rem;
+}
+
+.node-pins__note {
+  font-style: italic;
+}
+
+/* The dots sit on the node's edge, as in the editor. */
+.node-pins__side--in .pin-dot {
+  margin: 0 0.75rem 0 -0.4em;
+}
+
+.node-pins__side--out {
+  text-align: right;
+}
+
+.node-pins__side--out li {
+  flex-direction: row-reverse;
+}
+
+.node-pins__side--out .pin-dot {
+  margin: 0 -0.4em 0 0.75rem;
+}
+
+.node-pins__side--out .node-pins__type,
+.node-pins__side--out .node-pins__note {
+  margin: 0 0.5em 0 0;
+}
+
+/* Notes. */
+.alert {
+  --ifm-alert-background-color: var(--map-land);
+  --ifm-alert-foreground-color: var(--map-ink);
+  --ifm-alert-border-color: var(--map-wood-symbol);
+  max-width: 46rem;
+  border: 0;
+  border-radius: 4px;
+  box-shadow: none;
+}
+
+.alert--warning,
+.alert--danger {
+  --ifm-alert-background-color: color-mix(in srgb, var(--map-contour) 18%, var(--map-paper));
+  --ifm-alert-border-color: var(--map-contour);
+}
+
+.alert [class*='admonitionHeading'] {
+  font-family: inherit;
+  font-size: 1rem;
+  text-transform: none;
+}
+
+/* Code. */
+.theme-code-block {
+  border-radius: 4px;
+  box-shadow: none;
+}
+
+/* Previous and next page. */
+.pagination-nav__link {
+  padding: 0.8rem 0;
+  border: 0;
+  border-top: 2px solid var(--map-ink);
+  border-radius: 0;
+}
+
+.pagination-nav__link:hover .pagination-nav__label {
+  text-decoration: underline;
+}
+
+.pagination-nav__label {
+  font-size: 1.15rem;
+}
+
+.pagination-nav__label::before,
+.pagination-nav__label::after {
+  content: '' !important;
+}
+
+.footer {
+  padding: 2.5rem 0;
+}
+
+.footer__copyright {
+  font-size: 0.95rem;
+}
+
+@media (max-width: 996px) {
+  .markdown table {
+    display: block;
+    overflow-x: auto;
+  }
+}
+
+@media (max-width: 600px) {
+  :root {
+    --ifm-h1-font-size: 2.2rem;
+  }
+
+  .node-pins {
+    grid-template-columns: 1fr;
+    gap: 0.9rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
 }
 
 /*
@@ -42,33 +574,26 @@
  * Leave font size and weight alone on labels: Mermaid sizes boxes from its own text metrics, and larger text overflows them.
  */
 :root {
-  --mf-diagram-bg: #fbf8f6;
-  --mf-diagram-border: #eadfd8;
-  --mf-node-fill: #ffffff;
-  --mf-node-stroke: #e3a37f;
-  --mf-node-text: #2b2420;
-  --mf-accent-fill: #fff1e8;
-  --mf-accent-stroke: var(--ifm-color-primary);
-  --mf-edge: #9a8f89;
-  --mf-cluster-fill: rgba(194, 65, 12, 0.04);
-  --mf-cluster-stroke: #e8c7b3;
+  --mf-diagram-bg: var(--map-land);
+  --mf-node-fill: var(--map-paper);
+  --mf-node-stroke: #7fa08a;
+  --mf-node-text: var(--map-ink);
+  --mf-accent-fill: #fbe9f1;
+  --mf-accent-stroke: var(--map-road);
+  --mf-edge: #5f746d;
+  --mf-cluster-fill: rgba(255, 255, 255, 0.45);
+  --mf-cluster-stroke: #a9bfa5;
   --mf-label-bg: var(--mf-diagram-bg);
-  --mf-shadow: drop-shadow(0 1px 2px rgba(60, 30, 10, 0.12));
+  --mf-shadow: none;
 }
 
 [data-theme='dark'] {
-  --mf-diagram-bg: #1b1e23;
-  --mf-diagram-border: #2c3038;
-  --mf-node-fill: #23272e;
-  --mf-node-stroke: #6b4a37;
-  --mf-node-text: #e8e3df;
-  --mf-accent-fill: #3a2417;
-  --mf-accent-stroke: var(--ifm-color-primary);
-  --mf-edge: #7d838d;
-  --mf-cluster-fill: rgba(251, 146, 60, 0.05);
-  --mf-cluster-stroke: #4a3a30;
-  --mf-label-bg: var(--mf-diagram-bg);
-  --mf-shadow: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45));
+  --mf-node-fill: #24443b;
+  --mf-node-stroke: #55806e;
+  --mf-accent-fill: #4a2437;
+  --mf-edge: #8ea69b;
+  --mf-cluster-fill: rgba(0, 0, 0, 0.16);
+  --mf-cluster-stroke: #3f6355;
 }
 
 .docusaurus-mermaid-container {
@@ -78,8 +603,7 @@
   padding: 1.25rem 1rem;
   overflow-x: auto;
   background: var(--mf-diagram-bg);
-  border: 1px solid var(--mf-diagram-border);
-  border-radius: 10px;
+  border-radius: 4px;
 }
 
 .docusaurus-mermaid-container svg {
@@ -95,7 +619,7 @@
   fill: var(--mf-node-fill) !important;
   stroke: var(--mf-node-stroke) !important;
   stroke-width: 1.5px !important;
-  filter: var(--mf-shadow);
+  filter: var(--mf-shadow) !important;
 }
 
 .docusaurus-mermaid-container .node rect {
@@ -146,6 +670,7 @@
   stroke: var(--mf-cluster-stroke) !important;
   stroke-dasharray: 5 4;
   stroke-width: 1.2px !important;
+  filter: var(--mf-shadow) !important;
   rx: 10px;
   ry: 10px;
 }
@@ -153,8 +678,8 @@
 .docusaurus-mermaid-container .cluster-label,
 .docusaurus-mermaid-container .cluster-label .nodeLabel,
 .docusaurus-mermaid-container .cluster text {
-  color: var(--ifm-color-primary) !important;
-  fill: var(--ifm-color-primary) !important;
+  color: var(--map-ink) !important;
+  fill: var(--map-ink) !important;
 }
 
 /* Sequence diagrams. */
@@ -172,7 +697,8 @@
 }
 
 .docusaurus-mermaid-container .actor-line {
-  stroke: var(--mf-diagram-border) !important;
+  stroke: var(--mf-node-stroke) !important;
+  stroke-width: 1.5px !important;
   stroke-dasharray: 4 4;
 }
 
@@ -184,7 +710,10 @@
 
 .docusaurus-mermaid-container .messageText {
   fill: var(--mf-node-text) !important;
-  stroke: none !important;
+  /* Keeps text readable where it crosses a lifeline. */
+  stroke: var(--mf-diagram-bg) !important;
+  stroke-width: 5px !important;
+  paint-order: stroke;
 }
 
 .docusaurus-mermaid-container #arrowhead path,
@@ -194,6 +723,7 @@
 }
 
 .docusaurus-mermaid-container .note {
+  filter: var(--mf-shadow) !important;
   fill: var(--mf-node-fill) !important;
   stroke: var(--mf-node-stroke) !important;
 }
@@ -206,6 +736,7 @@
 }
 
 .docusaurus-mermaid-container .labelBox {
+  filter: var(--mf-shadow) !important;
   fill: var(--mf-accent-fill) !important;
   stroke: var(--mf-accent-stroke) !important;
 }

@@ -55,6 +55,7 @@ public:
 	bool bCastShadows = false;
 
 	virtual bool IsCosmetic() const override { return true; }
+	virtual void GetThemeEntries(TArray<FMapForgeThemeEntryUse>& OutEntries) const override;
 	virtual void Prepare(FMapForgePrepareContext& Ctx) override;
 	virtual EMapForgeApplyResult Apply(FMapForgeApplyContext& Ctx) override;
 	virtual void SetContentHidden(bool bHide) override;

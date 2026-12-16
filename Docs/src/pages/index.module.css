@@ -1,0 +1,155 @@
+.headline {
+  margin: 0;
+  font-size: clamp(2.8rem, 5.2vw, 4.75rem);
+  font-weight: 850;
+  line-height: 0.98;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.lead {
+  margin: 1.4rem 0 0;
+  font-size: 1.22rem;
+  line-height: 1.5;
+}
+
+.start {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.6rem;
+  margin: 1.2rem 0 0;
+  font-weight: 700;
+}
+
+.start a,
+.part a {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.25em;
+}
+
+.page {
+  width: min(84rem, 100% - 3rem);
+  margin: 0 auto;
+  padding: 5.5rem 0 6rem;
+}
+
+.page section + section {
+  margin-top: 6.5rem;
+}
+
+.page h2 {
+  margin: 0 0 1.8rem;
+  font-size: clamp(1.9rem, 3vw, 2.6rem);
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
+.page h3 {
+  margin: 0 0 0.4rem;
+  font-size: 1.35rem;
+}
+
+/* The forest takes two thirds; the cave and the crypt stack beside it. */
+.examples {
+  display: grid;
+  grid-template-columns: 2.08fr 1fr;
+  grid-template-rows: auto auto;
+  gap: 2rem 2.2rem;
+}
+
+.example {
+  color: inherit;
+}
+
+.example:first-child {
+  grid-row: span 2;
+}
+
+.example:hover {
+  color: inherit;
+  text-decoration: none;
+}
+
+.example img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+
+.example h3 {
+  margin: 0.9rem 0 0.15rem;
+  color: var(--ifm-link-color);
+}
+
+.example:hover h3 {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
+}
+
+.example p {
+  margin: 0;
+  color: var(--map-muted);
+}
+
+.part {
+  display: grid;
+  grid-template-columns: minmax(16rem, 1fr) 2.2fr;
+  gap: 3rem;
+  align-items: center;
+}
+
+.part + .part {
+  margin-top: 3.5rem;
+}
+
+.part img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+
+.part a {
+  font-weight: 700;
+}
+
+.tasks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 2.5rem;
+}
+
+.tasks ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tasks li a {
+  display: block;
+  padding: 0.5rem 0;
+  font-size: 1.08rem;
+}
+
+@media (max-width: 996px) {
+  .page {
+    padding: 3.5rem 0 4rem;
+  }
+
+  .page section + section {
+    margin-top: 4.5rem;
+  }
+
+  .examples,
+  .part {
+    grid-template-columns: 1fr;
+    gap: 1.6rem;
+  }
+
+  .example:first-child {
+    grid-row: auto;
+  }
+}

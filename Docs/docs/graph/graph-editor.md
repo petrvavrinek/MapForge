@@ -5,9 +5,11 @@ sidebar_position: 1
 
 # Graph editor
 
-Double-click a Generation Graph asset (`MFG_`) to open the MapForge graph editor. It has these panels:
+Double-click a Generation Graph asset (`MFG_`) to open the MapForge graph editor:
 
 ![The graph editor with MFG_Example_Forest open](/img/screenshots/graph-editor.png)
+
+It has these panels:
 
 | Panel                | Purpose                                                                                           |
 | -------------------- | ------------------------------------------------------------------------------------------------- |
@@ -19,6 +21,10 @@ Double-click a Generation Graph asset (`MFG_`) to open the MapForge graph editor
 | **Compiler Results** | Errors and warnings from the last compile. Click one to jump to its node.                         |
 
 ## Working with nodes
+
+A small graph, `MFG_Example_Basic`. Each node shows its time and output size from the last run:
+
+![The nodes of MFG_Example_Basic](/img/screenshots/graph-basic.png)
 
 - **Add**: right-click the canvas, or drag from a pin to get only the nodes that accept that type.
 - **Link**: drag from an output pin to an input pin of the same type. Inputs marked *multiple links* (for example Layout Output's `Paths`) accept several.

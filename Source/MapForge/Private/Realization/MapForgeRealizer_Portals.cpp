@@ -8,6 +8,11 @@
 #include "Util/MapForgeNodeUtil.h"
 #include "World/MapForgePortal.h"
 
+void UMapForgeRealizer_Portals::GetThemeEntries(TArray<FMapForgeThemeEntryUse>& OutEntries) const
+{
+	OutEntries.Add({ EMapForgeThemeEntryKind::MeshSet, MapForgeTags::Theme_Portal, /*bOptional*/ true });
+}
+
 void UMapForgeRealizer_Portals::Prepare(FMapForgePrepareContext& Ctx)
 {
 	MeshPath.Reset();

@@ -308,6 +308,11 @@ FMapForgeCaveWallMesh UMapForgeRealizer_CaveWalls::BuildWallMesh(const FMapLayou
 	return Out;
 }
 
+void UMapForgeRealizer_CaveWalls::GetThemeEntries(TArray<FMapForgeThemeEntryUse>& OutEntries) const
+{
+	OutEntries.Add({ EMapForgeThemeEntryKind::Material, MaterialTag, !FallbackMaterial.IsNull() });
+}
+
 void UMapForgeRealizer_CaveWalls::Prepare(FMapForgePrepareContext& Ctx)
 {
 	using namespace UE::MapForge;

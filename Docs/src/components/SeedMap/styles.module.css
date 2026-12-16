@@ -1,0 +1,159 @@
+.hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: clamp(34rem, calc(100vh - 9rem), 52rem);
+  overflow: hidden;
+}
+
+/* The map fades out under the text, so contour lines never cross it. */
+.canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  mask-image: linear-gradient(to right, transparent 30%, #000 46%);
+}
+
+.text {
+  position: relative;
+  width: min(31rem, 38vw);
+  margin-left: max(1.5rem, calc((100vw - 84rem) / 2));
+  padding: 2rem 0;
+}
+
+.seedRow {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 2.2rem;
+}
+
+.seedRow label {
+  font-weight: 700;
+}
+
+.seedRow input {
+  width: 7.5rem;
+  padding: 0.5rem 0.7rem;
+  border: 2px solid var(--map-ink);
+  border-radius: 4px;
+  background: var(--map-paper);
+  color: var(--map-ink);
+  font: inherit;
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.newSeed {
+  padding: 0.62rem 1rem 0.56rem;
+  border: 0;
+  border-radius: 4px;
+  background: var(--map-road);
+  color: var(--map-paper);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.newSeed:hover {
+  background: var(--ifm-color-primary-darker);
+}
+
+/* The steps are a route: a line that is travelled up to the chosen step. */
+.steps {
+  display: flex;
+  margin: 1.5rem 0 0 -0.35rem;
+}
+
+.steps button {
+  position: relative;
+  flex: 1 1 0;
+  padding: 1.35rem 0.2rem 0.2rem;
+  border: 0;
+  background: none;
+  color: var(--map-muted);
+  font: inherit;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+
+.steps button::before,
+.steps button::after {
+  position: absolute;
+  top: 0.45rem;
+  content: '';
+}
+
+.steps button::before {
+  right: 50%;
+  left: -50%;
+  height: 4px;
+  background: repeating-linear-gradient(to right, var(--map-muted) 0 5px, transparent 5px 10px);
+  opacity: 0.6;
+}
+
+.steps button:first-child::before {
+  display: none;
+}
+
+.steps button::after {
+  z-index: 1;
+  left: calc(50% - 9px);
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  margin-top: -7px;
+  border: 3px solid var(--map-muted);
+  border-radius: 50%;
+  background: var(--map-paper);
+}
+
+.steps .stepOn {
+  color: var(--map-ink);
+}
+
+.steps .stepOn::before {
+  background: var(--map-road);
+  opacity: 1;
+}
+
+.steps .stepOn::after {
+  border-color: var(--map-road);
+}
+
+.steps button[aria-pressed='true'] {
+  font-weight: 700;
+}
+
+.steps button[aria-pressed='true']::after {
+  background: var(--map-road);
+}
+
+.summary {
+  margin: 1.1rem 0 0;
+  color: var(--map-muted);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+@media (max-width: 996px) {
+  .hero {
+    display: flex;
+    flex-direction: column-reverse;
+    min-height: 0;
+  }
+
+  .canvas {
+    position: static;
+    height: min(82vw, 30rem);
+    mask-image: none;
+  }
+
+  .text {
+    width: 100%;
+    margin: 0;
+    padding: 2rem 1.25rem 1.5rem;
+  }
+}

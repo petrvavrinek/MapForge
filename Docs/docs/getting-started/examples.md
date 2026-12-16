@@ -24,7 +24,9 @@ Asset prefixes: `MFG_` graph, `MFMT_` map type, `MFT_` theme, `MFW_` world, `MFH
 
 ## Try them
 
-**Preview a map in the editor.** Open `MapForge_ForestSandbox`, select the `MapForgePreview` actor and press **Generate** in its details panel. Press **Reroll** for another seed. See [Preview actor](../tools/preview-actor.md).
+**Open a map type.** Double-click `MFMT_Example_Forest`. The [Map Type editor](../realization/map-types.md#the-map-type-editor) builds the map in a preview; change a realizer setting and it updates. **Play This Map** lets you walk through it.
+
+**Preview a map in a level.** Open `MapForge_ForestSandbox`, select the `MapForgePreview` actor and press **Generate** in its details panel. Press **Reroll** for another seed. See [Preview actor](../tools/preview-actor.md).
 
 **Walk a map.** In the same level, press **Play This Seed** on the preview actor. PIE starts with only that preview generating, and the players start at the layout's player start.
 
@@ -41,6 +43,10 @@ Asset prefixes: `MFG_` graph, `MFMT_` map type, `MFT_` theme, `MFW_` world, `MFH
 | Crypt                                                 | Forest, layout overlay only                                           |
 | ----------------------------------------------------- | --------------------------------------------------------------------- |
 | ![Crypt example](/img/screenshots/crypt-overview.png) | ![Forest layout overlay](/img/screenshots/preview-layout-overlay.png) |
+
+| Forest, close up                                               | Cave, from above                                                 |
+| -------------------------------------------------------------- | ---------------------------------------------------------------- |
+| ![Forest road and cliffs](/img/screenshots/forest-closeup.png) | ![Cave chambers and tunnels](/img/screenshots/cave-overview.png) |
 
 ## The four map types
 

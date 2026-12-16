@@ -36,7 +36,7 @@ A **room-kit dungeon** is assembled from hand-made rooms and corridors. The exam
 
 ## Editors
 
-**Room Module editor** (double-click a module): a 3D viewport with the prefab and the editable footprint, sockets and markers, the module's details and a live validation list. The toolbar has *Fit Footprint to Prefab*, *Add Socket*, *Add Marker*, *Markers from Prefab*, *Sockets on Edges* and grid and angle snapping.
+**Room Module editor** (double-click a module): a 3D viewport with the prefab and the editable footprint, sockets and markers, the module's details and a live validation list. The toolbar has *Fit Footprint* (to the prefab), *Add Socket*, *Add Marker*, *Markers from Prefab*, *Sockets on Edges* and grid and angle snapping.
 
 ![The Room Module editor with MFRM_Crypt_PillaredHall](/img/screenshots/room-module-editor.png)
 

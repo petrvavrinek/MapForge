@@ -3,6 +3,7 @@
 #include "Editor/MapForgeGraphEditor.h"
 #include "Graph/MapForgeGraph.h"
 #include "MapForgeMapType.h"
+#include "MapType/MapForgeMapTypeEditor.h"
 #include "Realization/MapForgeTheme.h"
 #include "Rooms/MapForgeRoomKit.h"
 #include "Rooms/MapForgeRoomKitEditor.h"
@@ -71,6 +72,15 @@ TConstArrayView<FAssetCategoryPath> UAssetDefinition_MapForgeMapType::GetAssetCa
 {
 	static const FAssetCategoryPath Categories[] = { UE::MapForge::Editor::MapForgeCategory() };
 	return Categories;
+}
+
+EAssetCommandResult UAssetDefinition_MapForgeMapType::OpenAssets(const FAssetOpenArgs& OpenArgs) const
+{
+	for (UMapForgeMapType* MapType : OpenArgs.LoadObjects<UMapForgeMapType>())
+	{
+		FMapForgeMapTypeEditor::OpenEditor(OpenArgs.GetToolkitMode(), OpenArgs.ToolkitHost, MapType);
+	}
+	return EAssetCommandResult::Handled;
 }
 
 FText UAssetDefinition_MapForgeTheme::GetAssetDisplayName() const
