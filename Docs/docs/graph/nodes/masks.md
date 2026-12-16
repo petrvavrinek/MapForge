@@ -9,7 +9,7 @@ sidebar_position: 6
 
 Masks are named scalar rasters over the map. They feed routing costs, point filters, validation and, through the layout, the realizers and PCG graphs (for example `ForestDensity`, `RoadDistance` and `Exclusion`).
 
-Numeric settings can be bound to a graph parameter, so Map Types and world nodes can override them (see [Parameters and subgraphs](../parameters-and-subgraphs.md)). Distances are in centimetres unless stated.
+Settings can be bound to graph variables, so Map Types and world nodes can override them (see [Variables and subgraphs](../variables-and-subgraphs.md)). Distances are in centimetres unless stated.
 
 ## Distance To
 

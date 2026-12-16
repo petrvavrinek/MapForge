@@ -21,19 +21,19 @@ EMapForgeNodeResult UMapForgeNode_NoiseHeight::Execute(FMapForgeNodeContext& Ctx
 		return EMapForgeNodeResult::Error;
 	}
 
-	const double Cell = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, CellSize), CellSize), 25.0);
-	const double Chunk = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, ChunkSize), ChunkSize), 500.0);
-	const double Base = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, BaseHeight), BaseHeight);
-	const double Amp = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Amplitude), Amplitude);
-	const double Frequency = 1.0 / FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Wavelength), Wavelength), 100.0);
-	const double Warp = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, WarpStrength), WarpStrength);
-	const double WarpFrequency = 1.0 / FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, WarpWavelength), WarpWavelength), 100.0);
+	const double Cell = FMath::Max<double>(CellSize, 25.0);
+	const double Chunk = FMath::Max<double>(ChunkSize, 500.0);
+	const double Base = BaseHeight;
+	const double Amp = Amplitude;
+	const double Frequency = 1.0 / FMath::Max<double>(Wavelength, 100.0);
+	const double Warp = WarpStrength;
+	const double WarpFrequency = 1.0 / FMath::Max<double>(WarpWavelength, 100.0);
 
 	Noise::FFbmSettings Fbm;
-	Fbm.Octaves = FMath::Clamp(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Octaves), Octaves), 1, 12);
-	Fbm.Lacunarity = FMath::Clamp<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Lacunarity), Lacunarity), 1.1, 4.0);
-	Fbm.Gain = FMath::Clamp<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Gain), Gain), 0.0, 1.0);
-	Fbm.bRidged = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, bRidged), bRidged);
+	Fbm.Octaves = FMath::Clamp(Octaves, 1, 12);
+	Fbm.Lacunarity = FMath::Clamp<double>(Lacunarity, 1.1, 4.0);
+	Fbm.Gain = FMath::Clamp<double>(Gain, 0.0, 1.0);
+	Fbm.bRidged = bRidged;
 	const Noise::FFbmSettings WarpFbm{ 3, 2.0, 0.5, false };
 
 	const FVector2D Size = Domain->Bounds.GetSize();

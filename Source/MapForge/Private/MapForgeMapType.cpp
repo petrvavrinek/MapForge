@@ -44,37 +44,35 @@ void UMapForgeMapType::ResetToDefaultRealizers()
 	}
 }
 
-void UMapForgeMapType::GetPortalSlots(TArray<FMapForgePortalSlotInfo>& OutSlots) const
+FMapForgeVariableOverrides UMapForgeMapType::CombineOverrides(const FMapForgeVariableOverrides& Extra) const
+{
+	FMapForgeVariableOverrides Combined = VariableOverrides;
+	Combined.Append(Extra);
+	return Combined;
+}
+
+TSharedPtr<const FMapForgeCompiledGraph> UMapForgeMapType::Compile(TArray<FMapForgeDiagnostic>& OutDiagnostics, const FMapForgeVariableOverrides& Extra) const
+{
+	return Graph ? Graph->Compile(OutDiagnostics, CombineOverrides(Extra)) : nullptr;
+}
+
+void UMapForgeMapType::GetPortalSlots(TArray<FMapForgePortalSlotInfo>& OutSlots, const FMapForgeVariableOverrides& Extra) const
 {
 	if (Graph)
 	{
-		Graph->GetPortalSlots(OutSlots);
+		Graph->GetPortalSlots(OutSlots, CombineOverrides(Extra));
 	}
 }
 
-TArray<FMapForgeParameter> UMapForgeMapType::GetEffectiveParameters(TConstArrayView<FMapForgeParameter> Extra) const
-{
-	TArray<FMapForgeParameter> Result;
-	if (Graph)
-	{
-		Result.Append(Graph->Parameters);
-	}
-	Result.Append(ParameterOverrides);
-	Result.Append(Extra.GetData(), Extra.Num());
-	return Result;
-}
-
-void UMapForgeMapType::GetPortalKeys(TConstArrayView<FMapForgeParameter> Extra, TArray<FName>& OutKeys) const
+void UMapForgeMapType::GetPortalKeys(const FMapForgeVariableOverrides& Extra, TArray<FName>& OutKeys) const
 {
 	TArray<FMapForgePortalSlotInfo> Slots;
-	GetPortalSlots(Slots);
-	const TArray<FMapForgeParameter> Parameters = GetEffectiveParameters(Extra);
+	GetPortalSlots(Slots, Extra);
 	for (const FMapForgePortalSlotInfo& Slot : Slots)
 	{
-		const int32 Count = Slot.ResolveCount(Parameters);
-		for (int32 I = 0; I < Count; ++I)
+		for (int32 I = 0; I < Slot.Count; ++I)
 		{
-			OutKeys.AddUnique(Slot.GetPortalKey(I, Count));
+			OutKeys.AddUnique(Slot.GetPortalKey(I, Slot.Count));
 		}
 	}
 	OutKeys.Sort(FNameLexicalLess());
@@ -92,15 +90,24 @@ namespace UE::MapForge::MapTypePrivate
 		return Object->IsA<UDataAsset>() || Object->IsA<UMapForgeGraph>() || (From && Object->IsIn(From->GetOutermost()));
 	}
 
+	void Walk(const UObject* Object, TSet<const UObject*>& Visited, TArray<FSoftObjectPath>& OutPaths);
+
+	/** Follows the references among the properties of an object or struct. */
+	void WalkProperties(const UStruct* Type, const void* Container, const UObject* Object, TSet<const UObject*>& Visited, TArray<FSoftObjectPath>& OutPaths);
+
 	void Walk(const UObject* Object, TSet<const UObject*>& Visited, TArray<FSoftObjectPath>& OutPaths)
 	{
 		bool bAlready = false;
 		Visited.Add(Object, &bAlready);
-		if (bAlready)
+		if (!bAlready)
 		{
-			return;
+			WalkProperties(Object->GetClass(), Object, Object, Visited, OutPaths);
 		}
-		for (TPropertyValueIterator<FProperty> It(Object->GetClass(), Object); It; ++It)
+	}
+
+	void WalkProperties(const UStruct* Type, const void* Container, const UObject* Object, TSet<const UObject*>& Visited, TArray<FSoftObjectPath>& OutPaths)
+	{
+		for (TPropertyValueIterator<FProperty> It(Type, Container); It; ++It)
 		{
 			const FProperty* Property = It.Key();
 			const void* Value = It.Value();
@@ -122,6 +129,15 @@ namespace UE::MapForge::MapTypePrivate
 						OutPaths.AddUnique(Path);
 					}
 					It.SkipRecursiveProperty();
+				}
+				else if (Struct->Struct == FInstancedStruct::StaticStruct())
+				{
+					// Not reflected: values of graph variables and their overrides are in one.
+					const FInstancedStruct& Instance = *static_cast<const FInstancedStruct*>(Value);
+					if (Instance.IsValid())
+					{
+						WalkProperties(Instance.GetScriptStruct(), Instance.GetMemory(), Object, Visited, OutPaths);
+					}
 				}
 			}
 			else if (const FObjectPropertyBase* Hard = CastField<FObjectPropertyBase>(Property))

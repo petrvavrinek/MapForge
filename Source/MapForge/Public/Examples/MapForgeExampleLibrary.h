@@ -93,7 +93,7 @@ public:
 	/**
 	 * The cave example: chamber points -> Cave Chambers (WallSDF) -> portals against the walls (Entry is a cave mouth) -> camp POIs -> Connect -> Tunnels ->
 	 * gentle floor, pads, enemy-camp and light anchors, arrivals, reachability and counts.
-	 * Parameters: MapSize (26000), ChamberCount (7), CampCount (3), AreaLevel (1), HeightAmplitude (120), MainExitCount (0), SideExitCount (0).
+	 * Variables: MapSize (26000), ChamberCount (7), CampCount (3), AreaLevel (1), HeightAmplitude (120), MainExitCount (0), SideExitCount (0).
 	 */
 	UFUNCTION(BlueprintCallable, Category = "MapForge|Examples")
 	static bool BuildCaveExampleGraph(UMapForgeGraph* Graph, bool bEditorLayout = true);
@@ -126,7 +126,7 @@ public:
 
 	/**
 	 * The room-kit example: Room Grammar -> Place Room Modules (Kit) -> area levels, arrivals, reachability and counts.
-	 * Parameters: AreaLevel (2), MainPathMin (5), MainPathMax (7), BranchCountMax (2), MainExitCount (1), SideExitCount (0).
+	 * Variables: AreaLevel (2), MainPathMin (5), MainPathMax (7), BranchCountMax (2), MainExitCount (1), SideExitCount (0).
 	 */
 	UFUNCTION(BlueprintCallable, Category = "MapForge|Examples")
 	static bool BuildCryptExampleGraph(UMapForgeGraph* Graph, UMapForgeRoomKit* Kit, bool bEditorLayout = true);
@@ -147,7 +147,7 @@ public:
 	 * the portals (Entry, MainExit, SideExitCount x Side), arrival points and a couple of enemy-camp anchors (debug markers; one unlocks the Hub's ReadyCheck
 	 * portal).
 	 * Generates in milliseconds.
-	 * Parameters: MapSize (5500), HeightAmplitude (60), CampCount (2), SideExitCount (0).
+	 * Variables: MapSize (5500), HeightAmplitude (60), CampCount (2), SideExitCount (0).
 	 */
 	UFUNCTION(BlueprintCallable, Category = "MapForge|Examples")
 	static bool BuildTravelExampleGraph(UMapForgeGraph* Graph, bool bEditorLayout = true);

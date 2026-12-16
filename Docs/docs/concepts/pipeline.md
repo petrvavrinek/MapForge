@@ -11,7 +11,7 @@ A map goes through two phases: **generation** turns a seed into a layout (plain 
 flowchart TB
     subgraph Generation["Generation (worker threads)"]
         direction LR
-        A[Map Type + parameters + seed] --> B[Compile graph]
+        A[Map Type + variable values + seed] --> B[Compile graph]
         B --> C[Execute nodes]
         C --> D{Validation<br/>passed?}
         D -- "Fail: attempt + 1" --> C

@@ -85,13 +85,13 @@ EMapForgeNodeResult UMapForgeNode_Plateaus::Execute(FMapForgeNodeContext& Ctx) c
 		return EMapForgeNodeResult::Error;
 	}
 
-	const double Step = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, StepHeight), StepHeight), 10.0);
-	const double Riser = FMath::Clamp<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, RiserFraction), RiserFraction), 0.01, 1.0);
-	const double Amount = FMath::Clamp<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Strength), Strength), 0.0, 1.0);
-	const double Threshold = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, CoverageThreshold), CoverageThreshold);
-	const double Blend = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, CoverageBlend), CoverageBlend), 0.001);
-	const double Frequency = 1.0 / FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, CoverageWavelength), CoverageWavelength), 100.0);
-	const double Cliff = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, CliffSlope), CliffSlope), 0.05);
+	const double Step = FMath::Max<double>(StepHeight, 10.0);
+	const double Riser = FMath::Clamp<double>(RiserFraction, 0.01, 1.0);
+	const double Amount = FMath::Clamp<double>(Strength, 0.0, 1.0);
+	const double Threshold = CoverageThreshold;
+	const double Blend = FMath::Max<double>(CoverageBlend, 0.001);
+	const double Frequency = 1.0 / FMath::Max<double>(CoverageWavelength, 100.0);
+	const double Cliff = FMath::Max<double>(CliffSlope, 0.05);
 
 	const FMapHeightField& HF = In->HeightField;
 	const FMapForgeGrid Grid = FMapForgeGrid::FromHeightField(HF);
@@ -457,8 +457,8 @@ EMapForgeNodeResult UMapForgeNode_FlattenFootprints::Execute(FMapForgeNodeContex
 	}
 	const TSharedPtr<const FMapForgePOIsData> POIs = Ctx.GetInput<FMapForgePOIsData>(TEXT("POIs"));
 	const TSharedPtr<const FMapForgePortalsData> Portals = Ctx.GetInput<FMapForgePortalsData>(TEXT("Portals"));
-	const double Blend = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, BlendRadius), BlendRadius), 0.0);
-	const double PadRadius = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, PortalRadius), PortalRadius), 0.0);
+	const double Blend = FMath::Max<double>(BlendRadius, 0.0);
+	const double PadRadius = FMath::Max<double>(PortalRadius, 0.0);
 
 	const FMapForgeGrid Grid = FMapForgeGrid::FromHeightField(In->HeightField);
 	TArray<float> Heights;
@@ -548,11 +548,11 @@ EMapForgeNodeResult UMapForgeNode_EdgeRim::Execute(FMapForgeNodeContext& Ctx) co
 		return EMapForgeNodeResult::Error;
 	}
 
-	const double Rim = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, RimHeight), RimHeight);
-	const double RimW = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, RimWidth), RimWidth), 1.0);
-	const double Inner = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, InnerFalloff), InnerFalloff);
-	const double NoiseAmt = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, NoiseAmount), NoiseAmount);
-	const double Frequency = 1.0 / FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, NoiseWavelength), NoiseWavelength), 100.0);
+	const double Rim = RimHeight;
+	const double RimW = FMath::Max<double>(RimWidth, 1.0);
+	const double Inner = InnerFalloff;
+	const double NoiseAmt = NoiseAmount;
+	const double Frequency = 1.0 / FMath::Max<double>(NoiseWavelength, 100.0);
 
 	const FMapForgeGrid Grid = FMapForgeGrid::FromHeightField(In->HeightField);
 	TArray<float> Heights;

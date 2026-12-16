@@ -22,6 +22,24 @@ UMapForgeEdGraph* UMapForgeEdGraphNode::GetMapForgeGraph() const
 
 UEdGraphPin* UMapForgeEdGraphNode::CreateMapForgePin(EEdGraphPinDirection Direction, const FMapForgePinDesc& Desc)
 {
+	if (Desc.IsValue())
+	{
+		UEdGraphPin* ValuePin = CreatePin(Direction, UMapForgeEdGraphSchema::MakeValuePinType(Desc.ValueType), Desc.Name);
+		const FString TypeName = Desc.ValueType.ToString();
+		if (Direction == EGPD_Input)
+		{
+			ValuePin->PinFriendlyName = FText::FromString(UE::MapForge::DescribeSetting(*RuntimeNode, Desc.Setting));
+			ValuePin->PinToolTip = FString::Printf(TEXT("%s value. Not linked: %s"), *TypeName, *DescribeOwnValue(Desc.Setting));
+		}
+		else
+		{
+			// The title or subtitle already says what comes out.
+			ValuePin->PinFriendlyName = FText::FromString(TypeName);
+			ValuePin->PinToolTip = FString::Printf(TEXT("%s value"), *TypeName);
+		}
+		return ValuePin;
+	}
+
 	UEdGraphPin* Pin = CreatePin(Direction, UMapForgeEdGraphSchema::MakePinType(Desc.Type, Desc.bMulti), Desc.Name);
 	FString Tooltip = UE::MapForge::DataTypeToString(Desc.Type);
 	if (Direction == EGPD_Input)
@@ -31,6 +49,12 @@ UEdGraphPin* UMapForgeEdGraphNode::CreateMapForgePin(EEdGraphPinDirection Direct
 	}
 	Pin->PinToolTip = Tooltip;
 	return Pin;
+}
+
+FString UMapForgeEdGraphNode::DescribeOwnValue(const FMapForgeSettingPath& Setting) const
+{
+	const FMapForgeValueRef Value = UE::MapForge::GetSettingValue(*RuntimeNode, Setting);
+	return Value.Property ? Value.ToString() : FString(TEXT("the variable's default"));
 }
 
 UEdGraphPin* UMapForgeEdGraphNode::CreateOrphanPin(EEdGraphPinDirection Direction, FName PinName, const FEdGraphPinType& Type)
@@ -48,7 +72,7 @@ void UMapForgeEdGraphNode::AllocateDefaultPins()
 		return;
 	}
 	FMapForgePinDeclarations Declarations;
-	RuntimeNode->DeclarePins(Declarations);
+	RuntimeNode->GetAllPins(Declarations);
 	for (const FMapForgePinDesc& Desc : Declarations.Inputs)
 	{
 		CreateMapForgePin(EGPD_Input, Desc);
@@ -119,7 +143,7 @@ void UMapForgeEdGraphNode::OnRenameNode(const FString& NewName)
 	FName Name;
 	if (!Trimmed.IsEmpty())
 	{
-		// Node names must stay unique: links typed in the details panel and parameter bindings refer to them.
+		// Node names must stay unique: links typed in the details panel and scripts refer to them.
 		const UMapForgeEdGraph* Graph = GetMapForgeGraph();
 		Name = Graph ? Graph->MakeUniqueNodeName(Trimmed, RuntimeNode) : FName(*Trimmed);
 	}
@@ -150,7 +174,7 @@ void UMapForgeEdGraphNode::AutowireNewNode(UEdGraphPin* FromPin)
 
 void UMapForgeEdGraphNode::GetPinHoverText(const UEdGraphPin& Pin, FString& HoverTextOut) const
 {
-	HoverTextOut = FString::Printf(TEXT("%s\n%s"), *Pin.PinName.ToString(), *Pin.PinToolTip);
+	HoverTextOut = FString::Printf(TEXT("%s\n%s"), Pin.PinFriendlyName.IsEmpty() ? *Pin.PinName.ToString() : *Pin.PinFriendlyName.ToString(), *Pin.PinToolTip);
 }
 
 TSharedPtr<SGraphNode> UMapForgeEdGraphNode::CreateVisualWidget()

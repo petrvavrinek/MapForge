@@ -67,14 +67,13 @@ namespace UE::MapForge::ProfileTests
 	{
 		TArray<FMapForgeDiagnostic> Diagnostics;
 		FMapForgeGenerateRequest Request;
-		Request.Graph = MapType.Graph ? MapType.Graph->Compile(Diagnostics) : nullptr;
+		Request.Graph = MapType.Compile(Diagnostics);
 		if (!Request.Graph)
 		{
 			return nullptr;
 		}
 		Request.Seed = Seed;
 		Request.MapTypeId = MapType.GetMapTypeId();
-		Request.ParameterOverrides = MapType.ParameterOverrides;
 		Request.MaxAttempts = MapType.MaxAttempts;
 		return MakeShared<FMapForgeGenerateResult>(FMapForgeExecutor::Generate(Request));
 	}

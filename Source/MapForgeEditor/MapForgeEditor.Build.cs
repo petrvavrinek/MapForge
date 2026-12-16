@@ -29,6 +29,7 @@ public class MapForgeEditor : ModuleRules
 			"Slate",
 			"SlateCore",
 			"ToolMenus",
+			"ToolWidgets",
 			"UnrealEd"
 		});
 	}

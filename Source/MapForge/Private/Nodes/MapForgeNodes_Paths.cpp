@@ -188,14 +188,14 @@ EMapForgeNodeResult UMapForgeNode_RoutePaths::Execute(FMapForgeNodeContext& Ctx)
 		return EMapForgeNodeResult::Error;
 	}
 
-	const double Cell = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, CellSize), CellSize), 50.0);
-	const double Base = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, BaseCost), BaseCost), 1.0);
-	const double SlopeW = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, SlopeWeight), SlopeWeight);
-	const double SlopeMax = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MaxSlope), MaxSlope);
-	const double Margin = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, BoundaryMargin), BoundaryMargin);
-	const double MarginCost = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, BoundaryCost), BoundaryCost);
-	const double Reuse = FMath::Clamp<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, ReuseFactor), ReuseFactor), 0.0, 1.0);
-	const bool bShare = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, bShareSegments), bShareSegments);
+	const double Cell = FMath::Max<double>(CellSize, 50.0);
+	const double Base = FMath::Max<double>(BaseCost, 1.0);
+	const double SlopeW = SlopeWeight;
+	const double SlopeMax = MaxSlope;
+	const double Margin = BoundaryMargin;
+	const double MarginCost = BoundaryCost;
+	const double Reuse = FMath::Clamp<double>(ReuseFactor, 0.0, 1.0);
+	const bool bShare = bShareSegments;
 
 	const FMapForgeGrid Grid = FMapForgeGrid::FromBounds(Domain->Bounds, Cell);
 	if (int64(Grid.SizeX) * Grid.SizeY > 4ll * 1024 * 1024)
@@ -471,18 +471,18 @@ EMapForgeNodeResult UMapForgeNode_River::Execute(FMapForgeNodeContext& Ctx) cons
 	}
 
 	const FMapHeightField& HF = Height->HeightField;
-	const int32 NumRivers = FMath::Clamp(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Count), Count), 0, 16);
-	const double W0 = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Width), Width);
-	const double WGrow = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, WidthGrowth), WidthGrowth);
-	const double Step = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, StepLength), StepLength), 50.0);
-	const double Keep = FMath::Clamp<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Momentum), Momentum), 0.0, 1.0);
-	const double Downhill = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, DownhillWeight), DownhillWeight);
-	const double Meander = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MeanderStrength), MeanderStrength);
-	const double MeanderFreq = 1.0 / FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MeanderWavelength), MeanderWavelength), 100.0);
-	const double Climb = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MaxClimb), MaxClimb);
-	const double LakeR = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, LakeRadius), LakeRadius);
-	const double MinLen = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MinLength), MinLength);
-	const double Avoid = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, AvoidMargin), AvoidMargin);
+	const int32 NumRivers = FMath::Clamp(Count, 0, 16);
+	const double W0 = Width;
+	const double WGrow = WidthGrowth;
+	const double Step = FMath::Max<double>(StepLength, 50.0);
+	const double Keep = FMath::Clamp<double>(Momentum, 0.0, 1.0);
+	const double Downhill = DownhillWeight;
+	const double Meander = MeanderStrength;
+	const double MeanderFreq = 1.0 / FMath::Max<double>(MeanderWavelength, 100.0);
+	const double Climb = MaxClimb;
+	const double LakeR = LakeRadius;
+	const double MinLen = MinLength;
+	const double Avoid = AvoidMargin;
 
 	// Obstacles: POI footprints and portals (+ the river's own half width + margin).
 	struct FObstacle { FVector2D Pos; double Radius; };
@@ -744,7 +744,7 @@ EMapForgeNodeResult UMapForgeNode_SmoothPaths::Execute(FMapForgeNodeContext& Ctx
 		Ctx.Error(TEXT("Missing Paths."));
 		return EMapForgeNodeResult::Error;
 	}
-	const int32 NumIterations = FMath::Clamp(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Iterations), Iterations), 0, 6);
+	const int32 NumIterations = FMath::Clamp(Iterations, 0, 6);
 
 	TSharedRef<FMapForgePathsData> Out = MakeShared<FMapForgePathsData>(*In);
 	for (FMapPath& Path : Out->Paths)
@@ -819,7 +819,7 @@ EMapForgeNodeResult UMapForgeNode_SimplifyPaths::Execute(FMapForgeNodeContext& C
 		Ctx.Error(TEXT("Missing Paths."));
 		return EMapForgeNodeResult::Error;
 	}
-	const double Tol = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Tolerance), Tolerance), 0.0);
+	const double Tol = FMath::Max<double>(Tolerance, 0.0);
 
 	TSharedRef<FMapForgePathsData> Out = MakeShared<FMapForgePathsData>(*In);
 	for (FMapPath& Path : Out->Paths)
@@ -931,11 +931,11 @@ EMapForgeNodeResult UMapForgeNode_PathJunctions::Execute(FMapForgeNodeContext& C
 		Ctx.Error(TEXT("Missing Paths."));
 		return EMapForgeNodeResult::Error;
 	}
-	const double Snap = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, SnapDistance), SnapDistance), 0.0);
-	const double Blend = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, BlendLength), BlendLength), 0.0);
-	const double Merge = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MergeDistance), MergeDistance), 0.0);
-	const double Scale = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, RadiusScale), RadiusScale), 0.0);
-	const bool bCrossings = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, bSplitCrossings), bSplitCrossings);
+	const double Snap = FMath::Max<double>(SnapDistance, 0.0);
+	const double Blend = FMath::Max<double>(BlendLength, 0.0);
+	const double Merge = FMath::Max<double>(MergeDistance, 0.0);
+	const double Scale = FMath::Max<double>(RadiusScale, 0.0);
+	const bool bCrossings = bSplitCrossings;
 	constexpr double Tol = 1.0;
 
 	TSharedRef<FMapForgePathsData> Out = MakeShared<FMapForgePathsData>(*In);
@@ -1149,7 +1149,7 @@ EMapForgeNodeResult UMapForgeNode_ClipPathsToPOIs::Execute(FMapForgeNodeContext&
 		return EMapForgeNodeResult::Error;
 	}
 	const TSharedPtr<const FMapForgePOIsData> POIs = Ctx.GetInput<FMapForgePOIsData>(TEXT("POIs"));
-	const double Inset = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, EndInset), EndInset), 0.0);
+	const double Inset = FMath::Max<double>(EndInset, 0.0);
 
 	TSharedRef<FMapForgePathsData> Out = MakeShared<FMapForgePathsData>(*In);
 	if (!POIs)

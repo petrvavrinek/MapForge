@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
 #include "Graph/MapForgeDiagnostics.h"
+#include "Graph/MapForgeVariables.h"
 #include "StructUtils/InstancedStruct.h"
 
 #include "MapForgeWorldAsset.generated.h"
@@ -36,7 +37,7 @@ struct MAPFORGE_API FMapForgeWorldNode
 
 	/** Applied after the Map Type's own overrides (e.g. AreaLevel, density). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|World")
-	TArray<FMapForgeParameter> ParameterOverrides;
+	FMapForgeVariableOverrides VariableOverrides;
 
 	/** Network view position. */
 	UPROPERTY(EditAnywhere, Category = "MapForge|World")
@@ -91,7 +92,7 @@ struct MAPFORGE_API FMapForgeSideAreaChoice
 
 	/** Applied after the Map Type's own overrides. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|World")
-	TArray<FMapForgeParameter> ParameterOverrides;
+	FMapForgeVariableOverrides VariableOverrides;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|World", meta = (ClampMin = "0"))
 	float Weight = 1.f;
@@ -100,8 +101,8 @@ struct MAPFORGE_API FMapForgeSideAreaChoice
 /**
  * "0-2 side dungeons from pool {Cave, Ruin}" on a node.
  * Rolled from the world seed when the session starts.
- * The rolled count is written to the parent's CountParameter, so its layout places that many portals of PortalSlot (named like the slot's node names them:
- * "Side" for one, "Side0", "Side1"... for more; Room Grammar always numbers).
+ * The rolled count is written to the exposed graph variable the slot's count is bound to, so the parent's layout places that many portals of PortalSlot (named
+ * like the slot's node names them: "Side" for one, "Side0", "Side1"... for more; Room Grammar always numbers).
  * Each side area is linked from one of them to its ArrivalPortal, both ways.
  *
  * Where the side portals appear on the parent map is decided by that slot in the parent's Map Type (Place Portals: Placement, Region Tags, far from other
@@ -113,13 +114,13 @@ struct MAPFORGE_API FMapForgeSideAreaRule
 {
 	GENERATED_BODY()
 
-	/** Portal slot key of the parent's layout (a Place Portals or Room Grammar slot). The slot decides where the portals go. */
+	/**
+	 * Portal slot key of the parent's layout (a Place Portals or Room Grammar slot).
+	 * The slot decides where the portals go.
+	 * Its count must be bound to an exposed graph variable.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|World")
 	FName PortalSlot = TEXT("Side");
-
-	/** Graph parameter of the parent's Map Type that sets the slot's portal count. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|World")
-	FName CountParameter = TEXT("SideExitCount");
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|World", meta = (ClampMin = "0", ClampMax = "16"))
 	int32 MinCount = 0;
@@ -166,7 +167,7 @@ struct MAPFORGE_API FMapForgeRolledNode
 
 	/** Node overrides plus the rolled side-area counts. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "MapForge|World")
-	TArray<FMapForgeParameter> ParameterOverrides;
+	FMapForgeVariableOverrides VariableOverrides;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "MapForge|World")
 	int32 Seed = 0;

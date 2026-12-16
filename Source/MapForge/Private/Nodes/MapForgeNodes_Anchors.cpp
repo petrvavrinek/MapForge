@@ -41,19 +41,19 @@ EMapForgeNodeResult UMapForgeNode_ScatterAnchors::Execute(FMapForgeNodeContext& 
 	const TSharedPtr<const FMapForgeMaskData> Density = Ctx.GetInput<FMapForgeMaskData>(TEXT("Density"));
 	const TArray<TSharedRef<const FMapForgePathsData>> PathInputs = Ctx.GetInputs<FMapForgePathsData>(TEXT("Paths"));
 
-	const float Rad = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Radius), Radius);
-	const double Spacing = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MinSpacing), MinSpacing);
-	const double PortalGap = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MinDistanceFromPortals), MinDistanceFromPortals);
-	const double EntryGap = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MinDistanceFromEntry), MinDistanceFromEntry);
-	const double POIGap = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MinDistanceFromPOIs), MinDistanceFromPOIs);
-	const double PathGap = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MinDistanceFromPaths), MinDistanceFromPaths);
-	const double PathPref = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, PreferredPathDistance), PreferredPathDistance);
-	const double Margin = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, BoundaryMargin), BoundaryMargin);
-	const double RegionPref = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, RegionPreference), RegionPreference);
-	const int32 NumCandidates = FMath::Clamp(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, CandidatesPerAnchor), CandidatesPerAnchor), 1, 512);
+	const float Rad = Radius;
+	const double Spacing = MinSpacing;
+	const double PortalGap = MinDistanceFromPortals;
+	const double EntryGap = MinDistanceFromEntry;
+	const double POIGap = MinDistanceFromPOIs;
+	const double PathGap = MinDistanceFromPaths;
+	const double PathPref = PreferredPathDistance;
+	const double Margin = BoundaryMargin;
+	const double RegionPref = RegionPreference;
+	const int32 NumCandidates = FMath::Clamp(CandidatesPerAnchor, 1, 512);
 
-	int32 Wanted = FMath::Max(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Count), Count), 0);
-	const double PerKm2 = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, DensityPerKm2), DensityPerKm2);
+	int32 Wanted = FMath::Max(Count, 0);
+	const double PerKm2 = DensityPerKm2;
 	if (PerKm2 > 0.0)
 	{
 		const double AreaCm2 = Domain->GetPlayableArea();
@@ -239,10 +239,10 @@ EMapForgeNodeResult UMapForgeNode_PlayerStart::Execute(FMapForgeNodeContext& Ctx
 		Ctx.Error(TEXT("Missing Portals."));
 		return EMapForgeNodeResult::Error;
 	}
-	const double Dist = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, ArrivalDistance), ArrivalDistance);
-	const float Rad = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, ArrivalRadius), ArrivalRadius);
-	const int32 NumStarts = FMath::Clamp(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, PlayerStartCount), PlayerStartCount), 0, 16);
-	const double Spacing = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, PlayerStartSpacing), PlayerStartSpacing);
+	const double Dist = ArrivalDistance;
+	const float Rad = ArrivalRadius;
+	const int32 NumStarts = FMath::Clamp(PlayerStartCount, 0, 16);
+	const double Spacing = PlayerStartSpacing;
 
 	TSharedRef<FMapForgeAnchorsData> Out = MakeShared<FMapForgeAnchorsData>();
 	auto Add = [&](const FGameplayTag& Tag, const FMapPortal& Portal, const FVector2D& Pos, const FVector2D& Facing)

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Graph/MapForgeDiagnostics.h"
+#include "Graph/MapForgeVariables.h"
 
 #include "MapForgeNetTypes.generated.h"
 
@@ -27,7 +27,7 @@ struct MAPFORGE_API FMapForgeInstanceNetInfo
 
 	/** World node overrides, applied after the Map Type's own. */
 	UPROPERTY(BlueprintReadOnly, Category = "MapForge|Net")
-	TArray<FMapForgeParameter> ParameterOverrides;
+	FMapForgeVariableOverrides VariableOverrides;
 
 	UPROPERTY(BlueprintReadOnly, Category = "MapForge|Net")
 	int32 Slot = INDEX_NONE;
@@ -46,6 +46,6 @@ struct MAPFORGE_API FMapForgeInstanceNetInfo
 
 	bool IsValid() const { return !WorldNode.IsNone() && MapType != nullptr && Slot != INDEX_NONE; }
 
-	/** Same inputs (seed, map type, parameters, slot): a client copy generated from one serves the other. */
+	/** Same inputs (seed, map type, variable values, slot): a client copy generated from one serves the other. */
 	bool SameInputs(const FMapForgeInstanceNetInfo& Other) const;
 };

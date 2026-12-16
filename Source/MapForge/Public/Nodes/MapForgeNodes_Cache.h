@@ -30,6 +30,7 @@ public:
 
 	virtual void DeclarePins(FMapForgePinDeclarations& Pins) const override;
 	virtual EMapForgeNodeResult Execute(FMapForgeNodeContext& Ctx) const override;
+	virtual bool CanBindSetting(FName PropertyName) const override { return false; }
 #if WITH_EDITOR
 	virtual FText GetNodeDisplayName() const override;
 	virtual FText GetNodeSubtitle() const override;
@@ -63,6 +64,7 @@ public:
 
 	virtual void DeclarePins(FMapForgePinDeclarations& Pins) const override;
 	virtual EMapForgeNodeResult Execute(FMapForgeNodeContext& Ctx) const override;
+	virtual bool CanBindSetting(FName PropertyName) const override { return false; }
 
 	UFUNCTION()
 	TArray<FName> GetCacheNameOptions() const;

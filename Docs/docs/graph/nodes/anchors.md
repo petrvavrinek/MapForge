@@ -9,7 +9,7 @@ sidebar_position: 7
 
 Anchors are gameplay spots: player starts, portal arrivals, enemy camps, chests, bridges. MapForge only places them; your game's [anchor handlers](../../extending/anchor-handlers.md) decide what spawns there.
 
-Numeric settings can be bound to a graph parameter, so Map Types and world nodes can override them (see [Parameters and subgraphs](../parameters-and-subgraphs.md)). Distances are in centimetres unless stated.
+Settings can be bound to graph variables, so Map Types and world nodes can override them (see [Variables and subgraphs](../variables-and-subgraphs.md)). Distances are in centimetres unless stated.
 
 ## Scatter Anchors
 

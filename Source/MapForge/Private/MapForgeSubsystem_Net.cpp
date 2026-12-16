@@ -30,19 +30,7 @@
 
 bool FMapForgeInstanceNetInfo::SameInputs(const FMapForgeInstanceNetInfo& Other) const
 {
-	if (WorldNode != Other.WorldNode || MapType != Other.MapType || Seed != Other.Seed || Slot != Other.Slot
-		|| ParameterOverrides.Num() != Other.ParameterOverrides.Num())
-	{
-		return false;
-	}
-	for (int32 I = 0; I < ParameterOverrides.Num(); ++I)
-	{
-		if (ParameterOverrides[I].Name != Other.ParameterOverrides[I].Name || ParameterOverrides[I].Value != Other.ParameterOverrides[I].Value)
-		{
-			return false;
-		}
-	}
-	return true;
+	return WorldNode == Other.WorldNode && MapType == Other.MapType && Seed == Other.Seed && Slot == Other.Slot && VariableOverrides == Other.VariableOverrides;
 }
 
 AMapForgeInstance* UMapForgeSubsystem::SpawnInstanceActor(FName WorldNode, int32 Slot, const FVector& Origin, bool bReplicated)
@@ -97,7 +85,7 @@ FMapForgeInstanceNetInfo UMapForgeSubsystem::MakeNetInfo(FName WorldNode) const
 	Info.WorldNode = WorldNode;
 	Info.MapType = Record->Node.MapType;
 	Info.Seed = Record->Node.Seed;
-	Info.ParameterOverrides = Record->Node.ParameterOverrides;
+	Info.VariableOverrides = Record->Node.VariableOverrides;
 	Info.Slot = Record->Slot;
 	Info.Origin = Record->Slot != INDEX_NONE ? GetSlotOrigin(Record->Slot) : FVector::ZeroVector;
 	if (Record->Result.IsValid())
@@ -479,7 +467,7 @@ void UMapForgeSubsystem::ClientRequestInstance(const FMapForgeInstanceNetInfo& I
 	Client->Waiters.Add(MoveTemp(OnReady));
 
 	const UMapForgeMapType* MapType = Info.MapType;
-	const TSharedPtr<const FMapForgeCompiledGraph> Compiled = GetCompiledGraph(MapType);
+	const TSharedPtr<const FMapForgeCompiledGraph> Compiled = GetCompiledGraph(MapType, Info.VariableOverrides);
 	if (!Compiled)
 	{
 		UE_VLOG_UELOG(this, LogMapForge, Error, TEXT("Client instance %s: Map Type '%s' has no graph that compiles."), *Info.WorldNode.ToString(), *GetNameSafe(MapType));
@@ -490,8 +478,6 @@ void UMapForgeSubsystem::ClientRequestInstance(const FMapForgeInstanceNetInfo& I
 	Request.Graph = Compiled;
 	Request.Seed = Info.Seed;
 	Request.MapTypeId = MapType->GetMapTypeId();
-	Request.ParameterOverrides = MapType->ParameterOverrides;
-	Request.ParameterOverrides.Append(Info.ParameterOverrides);
 	Request.MaxAttempts = MapType->MaxAttempts;
 
 	const FName Node = Info.WorldNode;

@@ -29,7 +29,7 @@ Double-click a world asset to open it. The editor has a **network view** (maps a
 | ----------------------- | ----------------------------------------------------------------------------------- |
 | **Id**                  | Stable id. Instance seeds are derived from it, so renaming a node changes its maps. |
 | **Map Type**            | The map this node generates.                                                        |
-| **Parameter Overrides** | Applied after the Map Type's own overrides (for example an area level or density).  |
+| **Variable Overrides**  | Applied after the Map Type's own overrides (for example an area level or density).  |
 
 ## Links
 
@@ -51,14 +51,13 @@ A side-area rule says something like "0 to 2 side dungeons from the pool {Cave, 
 
 | Field                     | Default         | Description                                                                                                           |
 | ------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------- |
-| **Portal Slot**           | `Side`          | Portal slot key in the parent's layout (a Place Portals or Room Grammar slot). The slot decides where the portals go. |
-| **Count Parameter**       | `SideExitCount` | Graph parameter of the parent's Map Type that sets the slot's portal count.                                           |
+| **Portal Slot**           | `Side`          | Portal slot key in the parent's layout (a Place Portals or Room Grammar slot). The slot decides where the portals go. Its count must be bound to an exposed graph variable. |
 | **Min Count / Max Count** | 0 / 2           | Range of the rolled count.                                                                                            |
-| **Pool**                  |                 | Weighted choices: a name (used in the rolled node id), a Map Type and parameter overrides.                            |
+| **Pool**                  |                 | Weighted choices: a name (used in the rolled node id), a Map Type and variable overrides.                             |
 | **Arrival Portal**        | `Entry`         | Portal of the side area that the link arrives at (and leaves from on the way back).                                   |
 | **Policy**                | Solo            | Travel policy.                                                                                                        |
 
-When a session starts, each rule rolls its count from the world seed and writes it to the parent's count parameter, so the parent places that many portals (`Side` for one, `Side0`, `Side1`... for more; Room Grammar always numbers them). Each side area is linked from one of those portals, both ways, and gets the id `<Parent>.<Choice><Index>` (for example `Forest.Cave0`).
+When a session starts, each rule rolls its count from the world seed and writes it to the variable that the slot's count is bound to, so the parent places that many portals (`Side` for one, `Side0`, `Side1`... for more; Room Grammar always numbers them). Each side area is linked from one of those portals, both ways, and gets the id `<Parent>.<Choice><Index>` (for example `Forest.Cave0`).
 
 **Where** the side portals appear is decided by the slot in the parent's graph, not by the rule. Use several slots (for example `Side` in clearings and `SideDeep` near the exit), with one rule each, to put different pools in different places.
 
@@ -66,7 +65,7 @@ When a session starts, each rule rolls its count from the world seed and writes 
 
 The editor shows problems on the canvas:
 
-- **Errors** (red) stop a session from starting: a link to a portal the Map Type does not place, a rule on an unknown slot, a pool map without its arrival portal.
+- **Errors** (red) stop a session from starting: a link to a portal the Map Type does not place, a rule on an unknown slot or on one whose count is not bound to an exposed variable, a pool map without its arrival portal.
 - **Warnings** (yellow) do not: unlinked portals, maps that cannot be reached from the start.
 
 ## Rolling

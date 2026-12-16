@@ -43,11 +43,11 @@ EMapForgeNodeResult UMapForgeNode_RequireReachable::Execute(FMapForgeNodeContext
 		return EMapForgeNodeResult::Error;
 	}
 
-	const double Cell = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, CellSize), CellSize), 25.0);
-	const double MaxSlope = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MaxWalkableSlope), MaxWalkableSlope);
-	const double MaskThreshold = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MaskBlockThreshold), MaskBlockThreshold);
-	const double Tolerance = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, TargetTolerance), TargetTolerance);
-	const bool bPOIs = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, bRequirePOIs), bRequirePOIs);
+	const double Cell = FMath::Max<double>(CellSize, 25.0);
+	const double MaxSlope = MaxWalkableSlope;
+	const double MaskThreshold = MaskBlockThreshold;
+	const double Tolerance = TargetTolerance;
+	const bool bPOIs = bRequirePOIs;
 
 	const FMapForgeGrid Grid = FMapForgeGrid::FromBounds(Domain->Bounds, Cell);
 	TArray<uint8> Walkable;
@@ -328,8 +328,8 @@ EMapForgeNodeResult UMapForgeNode_AssertNoOverlap::Execute(FMapForgeNodeContext&
 		Ctx.Error(TEXT("Missing POIs."));
 		return EMapForgeNodeResult::Error;
 	}
-	const double M = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Margin), Margin);
-	const double PadR = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, PortalRadius), PortalRadius);
+	const double M = Margin;
+	const double PadR = PortalRadius;
 
 	TArray<NodeUtil::FPathShape> Shapes;
 	for (const TSharedRef<const FMapForgePathsData>& In : Ctx.GetInputs<FMapForgePathsData>(TEXT("Paths")))

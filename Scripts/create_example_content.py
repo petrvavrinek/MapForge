@@ -443,7 +443,7 @@ def build_cave_content(terrain, camp, meshes, handlers):
     eal.save_loaded_asset(graph, only_if_is_dirty=False)
 
     map_type = load_or_create(CAVE_MAP_TYPE_NAME, unreal.MapForgeMapType, unreal.MapForgeMapTypeFactory(), CAVE)
-    map_type.set_editor_property("parameter_overrides", [])
+    map_type.set_editor_property("variable_overrides", unreal.MapForgeVariableOverrides())
     map_type.set_editor_property("max_attempts", 8)
     map_type.set_editor_property("anchor_handlers", handlers)
     # Default stack minus Water / Path Surface / Cliffs, plus Cave Walls (shadow-only ceiling) and Anchor Lights.
@@ -507,7 +507,7 @@ def build_crypt_content(handlers):
     eal.save_loaded_asset(graph, only_if_is_dirty=False)
 
     map_type = load_or_create(CRYPT_MAP_TYPE_NAME, unreal.MapForgeMapType, unreal.MapForgeMapTypeFactory(), CRYPT)
-    map_type.set_editor_property("parameter_overrides", [])
+    map_type.set_editor_property("variable_overrides", unreal.MapForgeVariableOverrides())
     map_type.set_editor_property("max_attempts", 8)
     map_type.set_editor_property("anchor_handlers", handlers)
     # Default stack minus Terrain / Water / Path Surface / Cliffs / Prefabs / scatter, Room Kit first, plus Anchor Lights.
@@ -534,7 +534,7 @@ def build_graph():
     graph = load_or_create(GRAPH_NAME, unreal.MapForgeGraph, unreal.MapForgeGraphFactory(), BASIC)
     graph.set_editor_property("nodes", [])
     graph.set_editor_property("links", [])
-    graph.set_editor_property("parameters", [])
+    graph.reset_variables()
 
     add_node(graph, node_class("MapForgeNode_Bounds"), "Bounds")
     add_node(graph, node_class("MapForgeNode_PoissonPoints"), "Poisson")
@@ -555,11 +555,11 @@ def build_graph():
         if not graph.add_link(from_node, from_pin, to_node, to_pin):
             raise RuntimeError("add_link failed: {}.{} -> {}.{}".format(from_node, from_pin, to_node, to_pin))
 
-    # Exposed parameters (Map Types and the preview can override them by name).
-    graph.bind_parameter("Bounds", "SizeX", "MapSizeX", 50000.0)
-    graph.bind_parameter("Bounds", "SizeY", "MapSizeY", 50000.0)
-    graph.bind_parameter("Poisson", "MinDistance", "RegionSpacing", 4000.0)
-    graph.bind_parameter("Height", "Amplitude", "HeightAmplitude", 1500.0)
+    # Exposed variables (Map Types and the preview can override them).
+    graph.bind_number("Bounds", "SizeX", "MapSizeX", 50000.0)
+    graph.bind_number("Bounds", "SizeY", "MapSizeY", 50000.0)
+    graph.bind_number("Poisson", "MinDistance", "RegionSpacing", 4000.0)
+    graph.bind_number("Height", "Amplitude", "HeightAmplitude", 1500.0)
 
     if not graph.validate():
         raise RuntimeError("MFG_Example_Basic does not compile; see the log.")
@@ -580,7 +580,7 @@ def build_forest_graph():
 def build_map_type(graph, theme, name=MAP_TYPE_NAME, package=BASIC, scatter=True, handlers=None):
     map_type = load_or_create(name, unreal.MapForgeMapType, unreal.MapForgeMapTypeFactory(), package)
     map_type.set_editor_property("graph", graph)
-    map_type.set_editor_property("parameter_overrides", [])
+    map_type.set_editor_property("variable_overrides", unreal.MapForgeVariableOverrides())
     map_type.set_editor_property("max_attempts", 8)
     map_type.set_editor_property("theme", theme)
     map_type.set_editor_property("anchor_handlers", handlers)

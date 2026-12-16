@@ -16,6 +16,7 @@
 #include "MapForgeGameplayTags.h"
 #include "MapForgeMapType.h"
 #include "Misc/AutomationTest.h"
+#include "Tests/MapForgeTestValues.h"
 #include "PhysicsEngine/BodySetup.h"
 #include "MapForgeTestPrefab.h"
 #include "Realization/MapForgeAnchorMarker.h"
@@ -105,10 +106,9 @@ namespace UE::MapForge::RealizationTests
 		TSharedPtr<FMapForgeGenerateResult> Generate(int32 Seed, double MapSize) const
 		{
 			FMapForgeGenerateRequest Request;
-			Request.Graph = Compiled;
+			Request.Graph = Tests::WithValues(Compiled, { { TEXT("MapSize"), MapSize } });
 			Request.Seed = Seed;
 			Request.MapTypeId = TEXT("RealizationTest");
-			Request.ParameterOverrides.Add(FMapForgeParameter(TEXT("MapSize"), MapSize));
 			return MakeShared<FMapForgeGenerateResult>(FMapForgeExecutor::Generate(Request));
 		}
 
@@ -394,7 +394,7 @@ bool FMapForgeRealizeExampleAssetTest::RunTest(const FString& Parameters)
 	}
 
 	TArray<FMapForgeDiagnostic> Diagnostics;
-	const TSharedPtr<const FMapForgeCompiledGraph> Compiled = MapType->Graph ? MapType->Graph->Compile(Diagnostics) : nullptr;
+	const TSharedPtr<const FMapForgeCompiledGraph> Compiled = MapType->Compile(Diagnostics);
 	if (!TestTrue(TEXT("Example graph compiles"), Compiled.IsValid()))
 	{
 		return false;
@@ -403,7 +403,6 @@ bool FMapForgeRealizeExampleAssetTest::RunTest(const FString& Parameters)
 	Request.Graph = Compiled;
 	Request.Seed = 7;
 	Request.MapTypeId = MapType->GetMapTypeId();
-	Request.ParameterOverrides = MapType->ParameterOverrides;
 	const TSharedPtr<FMapForgeGenerateResult> Result = MakeShared<FMapForgeGenerateResult>(FMapForgeExecutor::Generate(Request));
 	if (!TestTrue(TEXT("Seed 7 generates"), Result->IsSuccess()))
 	{

@@ -49,7 +49,7 @@ public:
 	/** Default node name for a class: its display name without spaces and punctuation. */
 	static FString MakeBaseNodeName(const UMapForgeNode& Node);
 
-	/** False for nodes identified by something else than a node name (reroutes, cached values). */
+	/** False for nodes identified by something else than a node name (reroutes, cached values, variables). */
 	static bool UsesNodeName(const UMapForgeNode& Node);
 
 	/** A cache name not used by any Save Cached node in the mirror (Ignore excluded). */

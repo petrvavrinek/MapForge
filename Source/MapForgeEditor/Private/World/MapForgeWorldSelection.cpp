@@ -1,5 +1,6 @@
 #include "World/MapForgeWorldSelection.h"
 
+#include "Graph/MapForgeGraph.h"
 #include "Graph/MapForgeNode.h"
 #include "MapForgeMapType.h"
 
@@ -58,12 +59,11 @@ void UMapForgeWorldSelection::RefreshInfo(const UMapForgeWorldAsset& Asset)
 		if (Node.MapType)
 		{
 			TArray<FMapForgePortalSlotInfo> Slots;
-			Node.MapType->GetPortalSlots(Slots);
-			const TArray<FMapForgeParameter> Parameters = Node.MapType->GetEffectiveParameters(Node.ParameterOverrides);
+			Node.MapType->GetPortalSlots(Slots, Node.VariableOverrides);
 			for (const FMapForgePortalSlotInfo& Slot : Slots)
 			{
-				const FString Count = Slot.CountParameter.IsNone() ? FString::FromInt(Slot.Count)
-					: FString::Printf(TEXT("%d (from parameter %s)"), Slot.ResolveCount(Parameters), *Slot.CountParameter.ToString());
+				const FPropertyBagPropertyDesc* Variable = Node.MapType->Graph->FindVariable(Slot.CountVariable);
+				const FString Count = Variable ? FString::Printf(TEXT("%d (from %s)"), Slot.Count, *Variable->Name.ToString()) : FString::FromInt(Slot.Count);
 				PortalSlots.Add(FString::Printf(TEXT("%s x %s: %s  [%s]"), *Slot.Key.ToString(), *Count, *Slot.Placement, *Slot.SourceNodeTitle));
 			}
 			if (Slots.IsEmpty())

@@ -190,7 +190,7 @@ EMapForgeNodeResult UMapForgeNode_MergeRegions::Execute(FMapForgeNodeContext& Ct
 
 	const TArray<FMapRegion>& Regions = In->Regions;
 	const int32 Num = Regions.Num();
-	const double Tol = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Tolerance), Tolerance), 0.01);
+	const double Tol = FMath::Max<double>(Tolerance, 0.01);
 
 	TArray<TArray<FVector2D>> Polygons;
 	for (const FMapRegion& R : Regions) { Polygons.Add(R.Polygon); }
@@ -296,13 +296,13 @@ EMapForgeNodeResult UMapForgeNode_WarpRegionBorders::Execute(FMapForgeNodeContex
 		Ctx.Error(TEXT("Missing Regions."));
 		return EMapForgeNodeResult::Error;
 	}
-	const double Amp = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Amplitude), Amplitude), 0.0);
-	const double Wave = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Wavelength), Wavelength), 100.0);
-	const double Segment = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, SegmentLength), SegmentLength), 25.0);
-	const double MaxFraction = FMath::Clamp<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MaxFractionOfEdge), MaxFractionOfEdge), 0.0, 0.4);
-	const double Tol = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Tolerance), Tolerance), 0.01);
+	const double Amp = FMath::Max<double>(Amplitude, 0.0);
+	const double Wave = FMath::Max<double>(Wavelength, 100.0);
+	const double Segment = FMath::Max<double>(SegmentLength, 25.0);
+	const double MaxFraction = FMath::Clamp<double>(MaxFractionOfEdge, 0.0, 0.4);
+	const double Tol = FMath::Max<double>(Tolerance, 0.01);
 	Noise::FFbmSettings Fbm;
-	Fbm.Octaves = FMath::Clamp(int32(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Octaves), double(Octaves))), 1, 6);
+	Fbm.Octaves = FMath::Clamp(Octaves, 1, 6);
 	const uint32 Seed = Ctx.GetRandom().GetUnsignedInt();
 
 	// Vertices within Tolerance become one vertex (the first seen), so both sides of a border use identical points.

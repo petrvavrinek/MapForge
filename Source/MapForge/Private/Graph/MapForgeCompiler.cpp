@@ -5,6 +5,8 @@
 #include "Nodes/MapForgeNode_LayoutOutput.h"
 #include "Nodes/MapForgeNodes_Cache.h"
 #include "Nodes/MapForgeNodes_Subgraph.h"
+#include "Nodes/MapForgeNodes_Values.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "UObject/Package.h"
 #include "UObject/UnrealType.h"
 
@@ -19,35 +21,6 @@ FGuid UE::MapForge::CombineGuids(const FGuid& A, const FGuid& B)
 	const uint64 Hi = CityHash64WithSeed(Bytes, sizeof(Words), 0x4d6170466f726765ull); // "MapForge"
 	const uint64 Lo = CityHash64WithSeed(Bytes, sizeof(Words), 0x5375626772617068ull); // "Subgraph"
 	return FGuid(uint32(Hi >> 32), uint32(Hi), uint32(Lo >> 32), uint32(Lo));
-}
-
-int32 FMapForgeCompiledGraph::FindParameter(FName Name) const
-{
-	return Parameters.IndexOfByPredicate([Name](const FMapForgeParameter& P) { return P.Name == Name; });
-}
-
-TArray<double> FMapForgeCompiledGraph::ResolveParameters(TConstArrayView<FMapForgeParameter> Overrides, TArray<FMapForgeDiagnostic>& OutDiagnostics) const
-{
-	TArray<double> Values;
-	Values.Reserve(Parameters.Num());
-	for (const FMapForgeParameter& P : Parameters)
-	{
-		Values.Add(P.Value);
-	}
-
-	for (const FMapForgeParameter& Override : Overrides)
-	{
-		const int32 Index = FindParameter(Override.Name);
-		if (Index == INDEX_NONE)
-		{
-			FMapForgeDiagnostic& D = OutDiagnostics.AddDefaulted_GetRef();
-			D.Severity = EMapForgeSeverity::Warning;
-			D.Message = FString::Printf(TEXT("Parameter override '%s' does not match any parameter of graph %s; ignored."), *Override.Name.ToString(), *GraphName);
-			continue;
-		}
-		Values[Index] = Override.Value;
-	}
-	return Values;
 }
 
 namespace UE::MapForge::Private
@@ -97,9 +70,101 @@ namespace UE::MapForge::Private
 		return FString::Printf(TEXT("'%s'"), *N.Title);
 	}
 
-	bool IsBindableProperty(const FProperty* Property)
+	/** Variable values and value node results of one set of overrides. */
+	class FValues
 	{
-		return Property && (Property->IsA<FNumericProperty>() || Property->IsA<FBoolProperty>());
+	public:
+		explicit FValues(const FInstancedPropertyBag& Defaults) : Variables(Defaults) {}
+
+		FMapForgeValueRef Get(const FMapForgeCompiledValueSource& Source) const
+		{
+			return Source.ValueNode != INDEX_NONE ? FMapForgeValueRef(Results[Source.ValueNode]) : UE::MapForge::GetBagValue(Variables, Source.Variable);
+		}
+
+		/** Evaluates the next value node. Its inputs are variables and earlier nodes. */
+		void Evaluate(const FMapForgeCompiledValueNode& ValueNode)
+		{
+			const UMapForgeValueNode* Node = CastChecked<UMapForgeValueNode>(ValueNode.Node.Get());
+			Results.Add(Node->Evaluate([&](FName Property)
+			{
+				const FMapForgeSettingPath Setting(Property);
+				const FMapForgeCompiledBinding* Input = ValueNode.Inputs.FindByPredicate([&Setting](const FMapForgeCompiledBinding& B) { return B.Setting == Setting; });
+				return (Input ? Get(Input->Source) : UE::MapForge::GetSettingValue(*Node, Setting)).ToNumber();
+			}));
+		}
+
+		FInstancedPropertyBag Variables;
+
+	private:
+		TArray<double> Results;
+	};
+
+	UMapForgeNode* DuplicateNode(const UMapForgeNode& Node)
+	{
+		UMapForgeNode* Copy = DuplicateObject<UMapForgeNode>(&Node, GetTransientPackage());
+		Copy->SetFlags(RF_Transient);
+		// The copy keeps the authored GUID (it is a serialized property); the compiled node's may be salted.
+		check(Copy->GetNodeGuid() == Node.GetNodeGuid());
+		return Copy;
+	}
+
+	uint64 HashText(const FString& Text)
+	{
+		const FTCHARToUTF8 Utf8(*Text);
+		return CityHash64(Utf8.Get(), uint32(Utf8.Length()));
+	}
+
+	/** Everything about the node that affects the layout, except its subgraph. */
+	uint64 HashNode(const FMapForgeCompiledNode& C, const FString& AssetVersion)
+	{
+		static const FName NodeNameProperty(TEXT("NodeName"));
+		static const FName BindingsProperty(TEXT("Bindings"));
+		const UMapForgeNode* Node = C.Node.Get();
+		FString Canon = Node->GetClass()->GetPathName() + C.Guid.ToString();
+		for (TFieldIterator<FProperty> It(Node->GetClass()); It; ++It)
+		{
+			/**
+			 * Editor-only data (e.g. the node's editor position) never affects the layout and is absent in cooked builds.
+			 * The values bindings supply are in the settings, and those of a subgraph's variables in the subgraph's version.
+			 */
+			const FStructProperty* Struct = CastField<FStructProperty>(*It);
+			if (It->IsEditorOnlyProperty() || It->GetFName() == NodeNameProperty || It->GetFName() == BindingsProperty
+				|| (Struct && Struct->Struct == FMapForgeVariableOverrides::StaticStruct()))
+			{
+				continue;
+			}
+			FString Value;
+			It->ExportText_InContainer(0, Value, Node, nullptr, nullptr, PPF_None);
+			Canon += It->GetName() + TEXT("=") + Value + TEXT(";");
+		}
+		for (const FMapForgeCompiledInput& In : C.Inputs)
+		{
+			Canon += In.Name.ToString();
+			for (const int32 Slot : In.Slots) { Canon += FString::Printf(TEXT(",%d"), Slot); }
+		}
+		if (!AssetVersion.IsEmpty())
+		{
+			Canon += TEXT("assets=") + AssetVersion + TEXT(";");
+		}
+		return HashText(Canon);
+	}
+
+	uint64 HashGraph(const FMapForgeCompiledGraph& Graph)
+	{
+		FString Canon;
+		for (const FMapForgeCompiledNode& C : Graph.Nodes)
+		{
+			Canon += FString::Printf(TEXT("%016llx,%016llx|"), C.ContentHash, C.Subgraph.IsValid() ? C.Subgraph->GraphVersion : 0ull);
+		}
+		return HashText(Canon);
+	}
+
+	/** Reads the assets the node's settings refer to and hashes the node. */
+	void FinishNode(FMapForgeCompiledNode& C, UMapForgeNode& Snapshot, TArray<FString>& OutErrors, TArray<FString>& OutWarnings)
+	{
+		FString AssetVersion;
+		Snapshot.SnapshotReferencedAssets(AssetVersion, OutErrors, OutWarnings);
+		C.ContentHash = HashNode(C, AssetVersion);
 	}
 
 	/** A link of the graph after cached values are resolved, with the index of the authored link it comes from. */
@@ -280,7 +345,7 @@ TSharedPtr<const FMapForgeCompiledGraph> FMapForgeCompiler::Compile(const UMapFo
 		const int32 Index = Nodes.Num() - 1;
 		N.Node = Node;
 		N.Title = Node->GetNodeTitle();
-		Node->DeclarePins(N.Pins);
+		Node->GetAllPins(N.Pins);
 		N.InputLinks.SetNum(N.Pins.Inputs.Num());
 
 		if (!Node->GetNodeGuid().IsValid())
@@ -376,6 +441,13 @@ TSharedPtr<const FMapForgeCompiledGraph> FMapForgeCompiler::Compile(const UMapFo
 				*DescribeNode(From), *OutPin.Name.ToString(), *UE::MapForge::DataTypeToString(OutPin.Type)), &To);
 			continue;
 		}
+		// Pins of removed settings and variables have no type; step 8 reports them.
+		if (InPin.IsValue() && InPin.ValueType.IsSupported() && OutPin.ValueType.IsSupported() && !InPin.ValueType.CanAssignFrom(OutPin.ValueType))
+		{
+			Ctx.Error(FString::Printf(TEXT("'%s' is a %s and cannot take the %s from %s."), *UE::MapForge::DescribeSetting(*To.Node, InPin.Setting),
+				*InPin.ValueType.ToString(), *OutPin.ValueType.ToString(), *DescribeNode(From)), &To);
+			continue;
+		}
 
 		const FString Key = FString::Printf(TEXT("%d.%d>%d.%d"), *FromIndex, OutputIndex, *ToIndex, InputIndex);
 		if (SeenLinks.Contains(Key))
@@ -467,9 +539,9 @@ TSharedPtr<const FMapForgeCompiledGraph> FMapForgeCompiler::Compile(const UMapFo
 			{
 				Names.Add(PinName, Index);
 			}
-			if (Type == EMapForgeDataType::None || Type == EMapForgeDataType::Layout)
+			if (Type == EMapForgeDataType::None || Type == EMapForgeDataType::Layout || Type == EMapForgeDataType::Value)
 			{
-				Ctx.Error(FString::Printf(TEXT("%s needs a data type (None and Layout are not allowed)."), Kind), &Nodes[Index]);
+				Ctx.Error(FString::Printf(TEXT("%s needs a data type (None, Layout and Value are not allowed)."), Kind), &Nodes[Index]);
 			}
 		}
 	};
@@ -591,31 +663,47 @@ TSharedPtr<const FMapForgeCompiledGraph> FMapForgeCompiler::Compile(const UMapFo
 		}
 	}
 
-	// 7. Parameters and bindings.
+	// 7. Variables.
 	TSharedRef<FMapForgeCompiledGraph> Compiled = MakeShared<FMapForgeCompiledGraph>();
 	Compiled->GraphName = GraphName;
 	Compiled->bIsSubgraph = bAsSubgraph;
-	for (const FMapForgeParameter& Param : Graph.Parameters)
+	Compiled->Variables = Graph.GetVariableBag();
+	for (const FPropertyBagPropertyDesc& Variable : Graph.GetVariables())
 	{
-		if (Param.Name.IsNone())
+		if (!Graph.IsVariableExposed(Variable.ID))
 		{
-			Ctx.Error(TEXT("Graph parameter with an empty name."));
+			Compiled->PrivateVariables.Add(Variable.ID);
 		}
-		else if (Compiled->FindParameter(Param.Name) != INDEX_NONE)
+		const FMapForgeValueRef Default = Graph.GetVariableDefault(Variable.ID);
+		const FObjectProperty* ObjectProperty = CastField<FObjectProperty>(Default.Property);
+		if (UObject* Referenced = ObjectProperty ? ObjectProperty->GetObjectPropertyValue(Default.Memory) : nullptr)
 		{
-			Ctx.Error(FString::Printf(TEXT("Graph parameter '%s' is declared twice."), *Param.Name.ToString()));
-		}
-		else
-		{
-			Compiled->Parameters.Add(Param);
+			Compiled->VariableReferences.Emplace(Referenced);
 		}
 	}
+	FValues Values(Compiled->Variables);
 
 	// 8. Emit compiled nodes in topological order.
 	TArray<int32> GraphToCompiled;
 	GraphToCompiled.Init(INDEX_NONE, NumNodes);
 	TArray<TArray<int32>> OutputSlots;
 	OutputSlots.SetNum(NumNodes);
+
+	// What each value node of the graph supplies.
+	TArray<FMapForgeCompiledValueSource> ValueSources;
+	ValueSources.SetNum(NumNodes);
+	auto GetLinkedValues = [&ValueSources](const FCompileNode& N)
+	{
+		TArray<FMapForgeCompiledBinding> Linked;
+		for (int32 InputIndex = 0; InputIndex < N.Pins.Inputs.Num(); ++InputIndex)
+		{
+			if (N.Pins.Inputs[InputIndex].IsValue() && !N.InputLinks[InputIndex].IsEmpty())
+			{
+				Linked.Add({ N.Pins.Inputs[InputIndex].Setting, ValueSources[N.InputLinks[InputIndex][0].Key] });
+			}
+		}
+		return Linked;
+	};
 	for (const int32 GraphIndex : Order)
 	{
 		if (!Used[GraphIndex])
@@ -624,6 +712,27 @@ TSharedPtr<const FMapForgeCompiledGraph> FMapForgeCompiler::Compile(const UMapFo
 		}
 
 		const FCompileNode& N = Nodes[GraphIndex];
+		if (N.Node->IsA<UMapForgeValueNode>())
+		{
+			if (const UMapForgeNode_GetVariable* Get = Cast<UMapForgeNode_GetVariable>(N.Node))
+			{
+				if (!Graph.FindVariable(Get->Variable))
+				{
+					Ctx.Error(TEXT("The variable this node reads was removed."), &N);
+				}
+				ValueSources[GraphIndex].Variable = Get->Variable;
+			}
+			else
+			{
+				ValueSources[GraphIndex].ValueNode = Compiled->ValueNodes.Num();
+				FMapForgeCompiledValueNode& ValueNode = Compiled->ValueNodes.AddDefaulted_GetRef();
+				ValueNode.Node = TStrongObjectPtr<UMapForgeNode>(DuplicateNode(*N.Node));
+				ValueNode.Inputs = GetLinkedValues(N);
+				Values.Evaluate(ValueNode);
+			}
+			continue;
+		}
+
 		const int32 CompiledIndex = Compiled->Nodes.Num();
 		GraphToCompiled[GraphIndex] = CompiledIndex;
 
@@ -642,6 +751,10 @@ TSharedPtr<const FMapForgeCompiledGraph> FMapForgeCompiler::Compile(const UMapFo
 		for (int32 InputIndex = 0; InputIndex < N.Pins.Inputs.Num(); ++InputIndex)
 		{
 			const FMapForgePinDesc& Pin = N.Pins.Inputs[InputIndex];
+			if (Pin.IsValue())
+			{
+				continue;
+			}
 			FMapForgeCompiledInput& In = C.Inputs.AddDefaulted_GetRef();
 			In.Name = Pin.Name;
 			In.Type = Pin.Type;
@@ -657,21 +770,47 @@ TSharedPtr<const FMapForgeCompiledGraph> FMapForgeCompiler::Compile(const UMapFo
 		C.Upstream = Upstream.Array();
 		C.Upstream.Sort();
 
-		for (const FMapForgeParameterBinding& Binding : N.Node->ParameterBindings)
+		UMapForgeNode* Snapshot = DuplicateNode(*N.Node);
+		C.Node = TStrongObjectPtr<UMapForgeNode>(Snapshot);
+
+		// Bindings. The snapshot gets the values of the variables' defaults.
+		C.Bindings = GetLinkedValues(N);
+		TSet<FName> BoundSettings;
+		for (const FMapForgeBinding& Binding : N.Node->Bindings)
 		{
-			const FProperty* Property = FindFProperty<FProperty>(N.Node->GetClass(), Binding.PropertyName);
-			if (!UE::MapForge::Private::IsBindableProperty(Property))
+			const FString Setting = UE::MapForge::DescribeSetting(*N.Node, Binding.Setting);
+			const FMapForgeValueType SettingType = UE::MapForge::GetSettingType(*N.Node, Binding.Setting);
+			bool bTwice = false;
+			BoundSettings.Add(Binding.Setting.GetPinName(), &bTwice);
+			if (bTwice)
 			{
-				Ctx.Error(FString::Printf(TEXT("Parameter binding: '%s' is not a numeric or bool property of this node."), *Binding.PropertyName.ToString()), &N);
-				continue;
+				Ctx.Error(FString::Printf(TEXT("Setting '%s' is bound twice."), *Setting), &N);
 			}
-			const int32 ParamIndex = Compiled->FindParameter(Binding.ParameterName);
-			if (ParamIndex == INDEX_NONE)
+			else if (!SettingType.IsSupported())
 			{
-				Ctx.Error(FString::Printf(TEXT("Parameter binding: graph has no parameter '%s'."), *Binding.ParameterName.ToString()), &N);
-				continue;
+				Ctx.Error(FString::Printf(TEXT("Setting '%s' is bound or shown as a pin, but it was removed or cannot be bound."), *Setting), &N);
 			}
-			C.Bindings.Emplace(Binding.PropertyName, ParamIndex);
+			else if (!Binding.bShowAsPin)
+			{
+				const FPropertyBagPropertyDesc* Variable = Graph.FindVariable(Binding.Variable);
+				if (!Variable)
+				{
+					Ctx.Error(FString::Printf(TEXT("Setting '%s' is bound to a variable that was removed."), *Setting), &N);
+				}
+				else if (!SettingType.CanAssignFrom(FMapForgeValueType::FromVariable(*Variable)))
+				{
+					Ctx.Error(FString::Printf(TEXT("Setting '%s' is a %s and cannot take the value of variable '%s' (%s)."), *Setting, *SettingType.ToString(),
+						*Variable->Name.ToString(), *FMapForgeValueType::FromVariable(*Variable).ToString()), &N);
+				}
+				else
+				{
+					C.Bindings.Add({ Binding.Setting, { Variable->ID } });
+				}
+			}
+		}
+		for (const FMapForgeCompiledBinding& Binding : C.Bindings)
+		{
+			UE::MapForge::WriteSetting(*Snapshot, Binding.Setting, Values.Get(Binding.Source));
 		}
 
 		// Subgraph: compile the referenced graph now, so execution never touches UObjects or recompiles.
@@ -699,6 +838,10 @@ TSharedPtr<const FMapForgeCompiledGraph> FMapForgeCompiler::Compile(const UMapFo
 
 				TArray<FMapForgeDiagnostic> InnerDiagnostics;
 				C.Subgraph = Compile(*SubgraphAsset, InnerDiagnostics, InnerOptions);
+				if (const FMapForgeVariableOverrides* InnerOverrides = Snapshot->GetSubgraphOverrides(); InnerOverrides && C.Subgraph.IsValid())
+				{
+					C.Subgraph = ApplyOverrides(C.Subgraph.ToSharedRef(), *InnerOverrides, InnerDiagnostics);
+				}
 				for (const FMapForgeDiagnostic& Inner : InnerDiagnostics)
 				{
 					if (Inner.Severity == EMapForgeSeverity::Error)
@@ -717,15 +860,10 @@ TSharedPtr<const FMapForgeCompiledGraph> FMapForgeCompiler::Compile(const UMapFo
 			}
 		}
 
-		// Snapshot. The duplicate keeps the authored GUID (it is a serialized property); C.Guid may be salted.
-		UMapForgeNode* Snapshot = DuplicateObject<UMapForgeNode>(N.Node, GetTransientPackage());
-		Snapshot->SetFlags(RF_Transient);
-		check(Snapshot->GetNodeGuid() == N.Node->GetNodeGuid());
-		C.Node = TStrongObjectPtr<UMapForgeNode>(Snapshot);
 		{
 			TArray<FString> AssetErrors;
 			TArray<FString> AssetWarnings;
-			Snapshot->SnapshotReferencedAssets(C.AssetVersion, AssetErrors, AssetWarnings);
+			FinishNode(C, *Snapshot, AssetErrors, AssetWarnings);
 			for (const FString& Message : AssetErrors) { Ctx.Error(Message, &N); }
 			for (const FString& Message : AssetWarnings) { Ctx.Warning(Message, &N); }
 		}
@@ -772,46 +910,86 @@ TSharedPtr<const FMapForgeCompiledGraph> FMapForgeCompiler::Compile(const UMapFo
 	}
 
 	// 9. Graph version: content hash of everything that affects the layout.
+	Compiled->GraphVersion = HashGraph(*Compiled);
+	return Compiled;
+}
+
+TSharedPtr<const FMapForgeCompiledGraph> FMapForgeCompiler::ApplyOverrides(const TSharedRef<const FMapForgeCompiledGraph>& Compiled, const FMapForgeVariableOverrides& Overrides,
+	TArray<FMapForgeDiagnostic>& OutDiagnostics)
+{
+	using namespace UE::MapForge::Private;
+	check(IsInGameThread());
+	TRACE_CPUPROFILER_EVENT_SCOPE(MapForgeApplyOverrides);
+
+	FCompileContext Ctx(OutDiagnostics);
+	FValues Values(Compiled->Variables);
+	for (const FPropertyBagPropertyDesc& Entry : Overrides.GetEntries())
 	{
-		FString Canon;
-		for (const FMapForgeCompiledNode& C : Compiled->Nodes)
+		const FPropertyBagPropertyDesc* Variable = Compiled->Variables.FindPropertyDescByID(Entry.ID);
+		if (!Variable)
 		{
-			const UMapForgeNode* Node = C.Node.Get();
-			Canon += Node->GetClass()->GetPathName();
-			Canon += C.Guid.ToString();
-			for (TFieldIterator<FProperty> It(Node->GetClass()); It; ++It)
-			{
-				// Editor-only data (e.g. the node's editor position) never affects the layout and is absent in cooked builds.
-				if (It->IsEditorOnlyProperty())
-				{
-					continue;
-				}
-				FString Value;
-				It->ExportText_InContainer(0, Value, Node, nullptr, nullptr, PPF_None);
-				Canon += It->GetName() + TEXT("=") + Value + TEXT(";");
-			}
-			for (const FMapForgeCompiledInput& In : C.Inputs)
-			{
-				Canon += In.Name.ToString();
-				for (const int32 Slot : In.Slots) { Canon += FString::Printf(TEXT(",%d"), Slot); }
-			}
-			if (C.Subgraph.IsValid())
-			{
-				Canon += FString::Printf(TEXT("sub=%016llx;"), C.Subgraph->GraphVersion);
-			}
-			if (!C.AssetVersion.IsEmpty())
-			{
-				Canon += TEXT("assets=") + C.AssetVersion + TEXT(";");
-			}
-			Canon += TEXT("|");
+			Ctx.Warning(FString::Printf(TEXT("Override of '%s' ignored: graph %s has no such variable."), *FMapForgeVariableOverrides::GetEntryName(Entry), *Compiled->GraphName));
 		}
-		for (const FMapForgeParameter& P : Compiled->Parameters)
+		else if (Compiled->PrivateVariables.Contains(Entry.ID))
 		{
-			Canon += FString::Printf(TEXT("%s=%.17g;"), *P.Name.ToString(), P.Value);
+			Ctx.Warning(FString::Printf(TEXT("Override of '%s' ignored: the variable is not exposed by graph %s."), *Variable->Name.ToString(), *Compiled->GraphName));
 		}
-		const FTCHARToUTF8 Utf8(*Canon);
-		Compiled->GraphVersion = CityHash64(Utf8.Get(), uint32(Utf8.Length()));
+		else if (!UE::MapForge::SetBagValue(Values.Variables, Entry.ID, Overrides.Find(Entry.ID)))
+		{
+			Ctx.Warning(FString::Printf(TEXT("Override of '%s' ignored: the variable is now a %s."), *Variable->Name.ToString(), *FMapForgeValueType::FromVariable(*Variable).ToString()));
+		}
+	}
+	for (const FMapForgeCompiledValueNode& ValueNode : Compiled->ValueNodes)
+	{
+		Values.Evaluate(ValueNode);
 	}
 
-	return Compiled;
+	// Copied on the first difference.
+	TSharedPtr<FMapForgeCompiledGraph> Result;
+	for (int32 Index = 0; Index < Compiled->Nodes.Num(); ++Index)
+	{
+		const FMapForgeCompiledNode& Node = Compiled->Nodes[Index];
+		const bool bDiffers = Node.Bindings.ContainsByPredicate([&](const FMapForgeCompiledBinding& B) { return UE::MapForge::SettingDiffers(*Node.Node, B.Setting, Values.Get(B.Source)); });
+		if (!bDiffers)
+		{
+			continue;
+		}
+		if (!Result)
+		{
+			Result = MakeShared<FMapForgeCompiledGraph>(*Compiled);
+		}
+		FMapForgeCompiledNode& C = Result->Nodes[Index];
+		UMapForgeNode* Snapshot = DuplicateNode(*Node.Node);
+		C.Node = TStrongObjectPtr<UMapForgeNode>(Snapshot);
+		for (const FMapForgeCompiledBinding& Binding : C.Bindings)
+		{
+			UE::MapForge::WriteSetting(*Snapshot, Binding.Setting, Values.Get(Binding.Source));
+		}
+
+		TArray<FString> Errors;
+		TArray<FString> Warnings;
+		if (const FMapForgeVariableOverrides* InnerOverrides = Snapshot->GetSubgraphOverrides(); InnerOverrides && C.Subgraph.IsValid())
+		{
+			TArray<FMapForgeDiagnostic> InnerDiagnostics;
+			C.Subgraph = ApplyOverrides(C.Subgraph.ToSharedRef(), *InnerOverrides, InnerDiagnostics);
+			// Its warnings were already reported when the graph was compiled.
+			for (const FMapForgeDiagnostic& Inner : InnerDiagnostics)
+			{
+				if (Inner.Severity == EMapForgeSeverity::Error) { Errors.Add(FString::Printf(TEXT("Subgraph: %s"), *Inner.ToString())); }
+			}
+		}
+		FinishNode(C, *Snapshot, Errors, Warnings);
+		for (const FString& Message : Errors) { Ctx.Error(Message, *Snapshot); }
+		for (const FString& Message : Warnings) { Ctx.Warning(Message, *Snapshot); }
+	}
+	if (Ctx.bHasErrors)
+	{
+		return nullptr;
+	}
+	if (!Result)
+	{
+		return Compiled;
+	}
+	Result->GraphVersion = HashGraph(*Result);
+	return Result;
 }

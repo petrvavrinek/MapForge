@@ -12,14 +12,17 @@
 #include "Graph/MapForgeNode.h"
 #include "Nodes/MapForgeNodes_Cache.h"
 #include "Nodes/MapForgeNodes_Subgraph.h"
+#include "Nodes/MapForgeNodes_Values.h"
 #include "ScopedTransaction.h"
 #include "ToolMenu.h"
 #include "ToolMenuSection.h"
 #include "UObject/UObjectIterator.h"
+#include "Variables/MapForgeVariableEditing.h"
 
 #define LOCTEXT_NAMESPACE "MapForgeEdGraphSchema"
 
 const FName UMapForgeEdGraphSchema::PC_MapForgeData(TEXT("MapForgeData"));
+const FName UMapForgeEdGraphSchema::PC_MapForgeValue(TEXT("MapForgeValue"));
 
 namespace UE::MapForge::Editor::Private
 {
@@ -56,7 +59,15 @@ namespace UE::MapForge::Editor::Private
 		CDO.DeclarePins(Pins);
 		const EMapForgeDataType Type = UMapForgeEdGraphSchema::GetPinDataType(FromPin);
 		const TArray<FMapForgePinDesc>& Candidates = FromPin.Direction == EGPD_Output ? Pins.Inputs : Pins.Outputs;
-		return Candidates.ContainsByPredicate([Type](const FMapForgePinDesc& P) { return P.Type == Type; });
+		if (Type != EMapForgeDataType::Value)
+		{
+			return Candidates.ContainsByPredicate([Type](const FMapForgePinDesc& P) { return P.Type == Type; });
+		}
+		const FMapForgeValueType ValueType = UMapForgeEdGraphSchema::GetPinValueType(FromPin.PinType);
+		return Candidates.ContainsByPredicate([&](const FMapForgePinDesc& P)
+		{
+			return P.IsValue() && (FromPin.Direction == EGPD_Output ? P.ValueType.CanAssignFrom(ValueType) : ValueType.CanAssignFrom(P.ValueType));
+		});
 	}
 }
 
@@ -117,6 +128,13 @@ UEdGraphNode* FMapForgeSchemaAction_NewNode::PerformAction(UEdGraph* ParentGraph
 		Node->AllocateDefaultPins();
 	}
 
+	else if (UMapForgeNode_GetVariable* Get = Cast<UMapForgeNode_GetVariable>(Node->RuntimeNode))
+	{
+		Get->Variable = Variable;
+		Node->Pins.Reset();
+		Node->AllocateDefaultPins();
+	}
+
 	Node->AutowireNewNode(FromPin);
 	return Node;
 }
@@ -157,8 +175,31 @@ FEdGraphPinType UMapForgeEdGraphSchema::MakePinType(EMapForgeDataType Type, bool
 	return PinType;
 }
 
+FEdGraphPinType UMapForgeEdGraphSchema::MakeValuePinType(const FMapForgeValueType& Type)
+{
+	FEdGraphPinType PinType;
+	PinType.PinCategory = PC_MapForgeValue;
+	PinType.PinSubCategory = FName(*StaticEnum<EPropertyBagPropertyType>()->GetNameStringByValue(int64(Type.Type)));
+	PinType.PinSubCategoryObject = const_cast<UObject*>(Type.TypeObject);
+	return PinType;
+}
+
+FMapForgeValueType UMapForgeEdGraphSchema::GetPinValueType(const FEdGraphPinType& PinType)
+{
+	if (PinType.PinCategory != PC_MapForgeValue)
+	{
+		return FMapForgeValueType();
+	}
+	const int64 Value = StaticEnum<EPropertyBagPropertyType>()->GetValueByNameString(PinType.PinSubCategory.ToString());
+	return Value == INDEX_NONE ? FMapForgeValueType() : FMapForgeValueType(EPropertyBagPropertyType(Value), PinType.PinSubCategoryObject.Get());
+}
+
 EMapForgeDataType UMapForgeEdGraphSchema::GetPinDataType(const UEdGraphPin& Pin)
 {
+	if (IsValuePin(Pin))
+	{
+		return EMapForgeDataType::Value;
+	}
 	const int64 Value = StaticEnum<EMapForgeDataType>()->GetValueByName(Pin.PinType.PinSubCategory);
 	return Value == INDEX_NONE ? EMapForgeDataType::None : EMapForgeDataType(Value);
 }
@@ -190,6 +231,10 @@ FLinearColor UMapForgeEdGraphSchema::GetDataTypeColor(EMapForgeDataType Type)
 
 FLinearColor UMapForgeEdGraphSchema::GetPinTypeColor(const FEdGraphPinType& PinType) const
 {
+	if (PinType.PinCategory == PC_MapForgeValue)
+	{
+		return UE::MapForge::Editor::GetValueTypeColor(GetPinValueType(PinType));
+	}
 	const int64 Value = StaticEnum<EMapForgeDataType>()->GetValueByName(PinType.PinSubCategory);
 	return GetDataTypeColor(Value == INDEX_NONE ? EMapForgeDataType::None : EMapForgeDataType(Value));
 }
@@ -207,7 +252,7 @@ void UMapForgeEdGraphSchema::AddNodeActions(FGraphActionListBuilderBase& Builder
 		{
 			// Save Cached takes any output's type; Use Cached gets one entry per cache (AddUseCachedActions).
 			const bool bIsSaveCached = NodeClass->IsChildOf<UMapForgeNode_SaveCached>();
-			const bool bCompatible = bIsSaveCached ? FromPin->Direction == EGPD_Output
+			const bool bCompatible = bIsSaveCached ? FromPin->Direction == EGPD_Output && !IsValuePin(*FromPin)
 				: !NodeClass->IsChildOf<UMapForgeNode_UseCached>() && HasCompatiblePin(*CDO, *FromPin);
 			if (!bCompatible)
 			{
@@ -254,6 +299,36 @@ void UMapForgeEdGraphSchema::AddUseCachedActions(FGraphContextMenuBuilder& Build
 	}
 }
 
+TSharedRef<FEdGraphSchemaAction> UMapForgeEdGraphSchema::MakeGetVariableAction(const UMapForgeGraph& Graph, const FGuid& Variable)
+{
+	const FPropertyBagPropertyDesc* Desc = Graph.FindVariable(Variable);
+	const FText Name = Desc ? FText::FromName(Desc->Name) : FText::GetEmpty();
+	const FString ToolTip = Graph.GetVariableMetaData(Variable, TEXT("ToolTip"));
+	const TSharedRef<FMapForgeSchemaAction_NewNode> Action = MakeShared<FMapForgeSchemaAction_NewNode>(
+		LOCTEXT("VariablesCategory", "Variables"), FText::Format(LOCTEXT("GetVariableEntry", "Get {0}"), Name),
+		ToolTip.IsEmpty() ? FText::Format(LOCTEXT("GetVariableTooltip", "The value of the variable {0}."), Name) : FText::FromString(ToolTip), 2);
+	Action->NodeClass = UMapForgeNode_GetVariable::StaticClass();
+	Action->Variable = Variable;
+	return Action;
+}
+
+void UMapForgeEdGraphSchema::AddVariableActions(FGraphContextMenuBuilder& Builder, const UEdGraphPin* FromPin) const
+{
+	const UMapForgeEdGraph* Graph = Cast<UMapForgeEdGraph>(Builder.CurrentGraph);
+	const UMapForgeGraph* RuntimeGraph = Graph ? Graph->GetRuntimeGraph() : nullptr;
+	if (!RuntimeGraph || (FromPin && (FromPin->Direction != EGPD_Input || !IsValuePin(*FromPin))))
+	{
+		return;
+	}
+	for (const FPropertyBagPropertyDesc& Variable : RuntimeGraph->GetVariables())
+	{
+		if (!FromPin || GetPinValueType(FromPin->PinType).CanAssignFrom(FMapForgeValueType::FromVariable(Variable)))
+		{
+			Builder.AddAction(MakeGetVariableAction(*RuntimeGraph, Variable.ID));
+		}
+	}
+}
+
 void UMapForgeEdGraphSchema::GetPaletteActions(FGraphActionMenuBuilder& ActionMenuBuilder) const
 {
 	AddNodeActions(ActionMenuBuilder, nullptr);
@@ -264,9 +339,14 @@ void UMapForgeEdGraphSchema::GetGraphContextActions(FGraphContextMenuBuilder& Co
 	const UEdGraphPin* FromPin = ContextMenuBuilder.FromPin;
 	AddNodeActions(ContextMenuBuilder, FromPin);
 	AddUseCachedActions(ContextMenuBuilder, FromPin);
+	AddVariableActions(ContextMenuBuilder, FromPin);
 
 	if (FromPin)
 	{
+		if (IsValuePin(*FromPin))
+		{
+			return; // Only generated data goes through reroutes.
+		}
 		TSharedPtr<FMapForgeSchemaAction_NewNode> Reroute = MakeShared<FMapForgeSchemaAction_NewNode>(
 			LOCTEXT("UtilityCategory", "Utility"), LOCTEXT("AddReroute", "Add Reroute Node"),
 			LOCTEXT("AddRerouteTooltip", "Adds a reroute node to route this link."), 1);
@@ -368,6 +448,16 @@ const FPinConnectionResponse UMapForgeEdGraphSchema::CanCreateConnection(const U
 		return FPinConnectionResponse(CONNECT_RESPONSE_DISALLOW, FText::Format(
 			LOCTEXT("TypeMismatch", "Type mismatch: a {0} output cannot feed a {1} input."), DataTypeText(OutType), DataTypeText(InType)));
 	}
+	if (OutType == EMapForgeDataType::Value)
+	{
+		const FMapForgeValueType From = GetPinValueType(Output->PinType);
+		const FMapForgeValueType To = GetPinValueType(Input->PinType);
+		if (!To.CanAssignFrom(From))
+		{
+			return FPinConnectionResponse(CONNECT_RESPONSE_DISALLOW, FText::Format(LOCTEXT("ValueTypeMismatch", "Type mismatch: a {0} value cannot set a {1}."),
+				FText::FromString(From.ToString()), FText::FromString(To.ToString())));
+		}
+	}
 	if (Output->LinkedTo.Contains(Input))
 	{
 		return FPinConnectionResponse(CONNECT_RESPONSE_DISALLOW, LOCTEXT("AlreadyLinked", "These pins are already linked."));
@@ -414,7 +504,7 @@ void UMapForgeEdGraphSchema::BreakSinglePinLink(UEdGraphPin* SourcePin, UEdGraph
 void UMapForgeEdGraphSchema::OnPinConnectionDoubleCicked(UEdGraphPin* PinA, UEdGraphPin* PinB, const FVector2f& GraphPosition) const
 {
 	UMapForgeEdGraph* Graph = PinA ? Cast<UMapForgeEdGraph>(PinA->GetOwningNode()->GetGraph()) : nullptr;
-	if (!Graph || !PinB)
+	if (!Graph || !PinB || IsValuePin(*PinA))
 	{
 		return;
 	}

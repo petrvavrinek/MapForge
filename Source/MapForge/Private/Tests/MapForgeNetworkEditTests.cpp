@@ -82,9 +82,8 @@ bool FMapForgePortalSlotsTest::RunTest(const FString& Parameters)
 		MapType->GetPortalKeys({}, Declared);
 		TArray<FMapForgeDiagnostic> Diagnostics;
 		FMapForgeGenerateRequest Request;
-		Request.Graph = MapType->Graph->Compile(Diagnostics);
+		Request.Graph = MapType->Compile(Diagnostics);
 		Request.Seed = 1;
-		Request.ParameterOverrides = MapType->ParameterOverrides;
 		Request.MaxAttempts = MapType->MaxAttempts;
 		const FMapForgeGenerateResult Result = FMapForgeExecutor::Generate(Request);
 		if (!TestTrue(FString::Printf(TEXT("%s generates"), *MapType->GetName()), Result.IsSuccess()))
@@ -122,7 +121,11 @@ bool FMapForgePortalSlotsTest::RunTest(const FString& Parameters)
 	// Broken worlds report the problem on the node and portal.
 	UMapForgeWorldAsset* World = NewObject<UMapForgeWorldAsset>(GetTransientPackage());
 	World->AddNode(TEXT("Forest"), Forest, FVector2D(0.0, 0.0));
-	World->AddNode(TEXT("Crypt"), Crypt, FVector2D(300.0, 0.0));
+	// A crypt that keeps its side exit count to itself.
+	UMapForgeMapType* PrivateCrypt = DuplicateObject<UMapForgeMapType>(Crypt, GetTransientPackage());
+	PrivateCrypt->Graph = DuplicateObject<UMapForgeGraph>(Crypt->Graph, GetTransientPackage());
+	PrivateCrypt->Graph->SetVariableExposed(PrivateCrypt->Graph->FindVariable(TEXT("SideExitCount"))->ID, false);
+	World->AddNode(TEXT("Crypt"), PrivateCrypt, FVector2D(300.0, 0.0));
 	World->AddNode(TEXT("Lost"), Cave, FVector2D(600.0, 0.0));
 	World->ConnectPortals(TEXT("Forest"), TEXT("MainExit"), TEXT("Crypt"), TEXT("Entry"));
 	World->ConnectPortals(TEXT("Crypt"), TEXT("Gate"), TEXT("Forest"), TEXT("Entry"));
@@ -130,25 +133,22 @@ bool FMapForgePortalSlotsTest::RunTest(const FString& Parameters)
 	Rules.Node = TEXT("Forest");
 	FMapForgeSideAreaRule& Good = Rules.Rules.AddDefaulted_GetRef();
 	Good.PortalSlot = TEXT("Side");
-	Good.CountParameter = TEXT("SideExitCount");
 	Good.Pool.Add(MakeChoice(TEXT("Cave"), Cave));
 	FMapForgeSideAreaRule& BadSlot = Rules.Rules.AddDefaulted_GetRef();
 	BadSlot.PortalSlot = TEXT("Nowhere");
-	BadSlot.CountParameter = TEXT("SideExitCount");
 	BadSlot.Pool.Add(MakeChoice(TEXT("Cave"), Cave));
 	FMapForgeSideAreaRules& CryptRules = World->SideAreas.AddDefaulted_GetRef();
 	CryptRules.Node = TEXT("Crypt");
-	FMapForgeSideAreaRule& WrongCount = CryptRules.Rules.AddDefaulted_GetRef();
-	WrongCount.PortalSlot = TEXT("Side");
-	WrongCount.CountParameter = TEXT("SideCount");
-	WrongCount.ArrivalPortal = TEXT("Back");
-	WrongCount.Pool.Add(MakeChoice(TEXT("Cave"), Cave));
+	FMapForgeSideAreaRule& NotExposed = CryptRules.Rules.AddDefaulted_GetRef();
+	NotExposed.PortalSlot = TEXT("Side");
+	NotExposed.ArrivalPortal = TEXT("Back");
+	NotExposed.Pool.Add(MakeChoice(TEXT("Cave"), Cave));
 
 	TArray<FMapForgeWorldIssue> Issues;
 	World->Validate(Issues);
 	TestTrue(TEXT("Link to a portal the Map Type does not place"), HasIssue(Issues, EMapForgeSeverity::Error, TEXT("Crypt"), TEXT("Gate"), TEXT("places no portal")));
 	TestTrue(TEXT("Side-area rule on a missing slot"), HasIssue(Issues, EMapForgeSeverity::Error, TEXT("Forest"), TEXT("Nowhere"), TEXT("no such portal slot")));
-	TestTrue(TEXT("Side-area rule with the wrong count parameter"), HasIssue(Issues, EMapForgeSeverity::Error, TEXT("Crypt"), TEXT("Side"), TEXT("count comes from")));
+	TestTrue(TEXT("Side-area rule on a slot whose count is not exposed"), HasIssue(Issues, EMapForgeSeverity::Error, TEXT("Crypt"), TEXT("Side"), TEXT("not bound to an exposed")));
 	TestTrue(TEXT("Side area without the arrival portal"), HasIssue(Issues, EMapForgeSeverity::Error, TEXT("Crypt"), TEXT("Side"), TEXT("arrival portal 'Back'")));
 	TestTrue(TEXT("Unreachable node"), HasIssue(Issues, EMapForgeSeverity::Warning, TEXT("Lost"), NAME_None, TEXT("unreachable")));
 	TestTrue(TEXT("Unlinked portal"), HasIssue(Issues, EMapForgeSeverity::Warning, TEXT("Lost"), TEXT("Entry"), TEXT("not linked")));
@@ -209,9 +209,8 @@ bool FMapForgeProducersTest::RunTest(const FString& Parameters)
 	}
 	TArray<FMapForgeDiagnostic> Diagnostics;
 	FMapForgeGenerateRequest Request;
-	Request.Graph = Forest->Graph->Compile(Diagnostics);
+	Request.Graph = Forest->Compile(Diagnostics);
 	Request.Seed = 7;
-	Request.ParameterOverrides = Forest->ParameterOverrides;
 	Request.MaxAttempts = Forest->MaxAttempts;
 	const FMapForgeGenerateResult Plain = FMapForgeExecutor::Generate(Request);
 	Request.bRecordProducers = true;

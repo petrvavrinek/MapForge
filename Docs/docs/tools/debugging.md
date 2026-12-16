@@ -63,9 +63,9 @@ MapForge adds a **MapForge** category to the Gameplay Debugger (apostrophe key i
 
 | Symptom                             | Likely cause                                                                                                                                         |
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Generation fails after all attempts | A validation node is too strict for the parameters (for example Require Count asks for more camps than fit). The preview's *Messages* name the node. |
+| Generation fails after all attempts | A validation node is too strict for the settings (for example Require Count asks for more camps than fit). The preview's *Messages* name the node. |
 | AI does not move                    | No NavMesh realizer before Anchors, or the project's navmesh is not set to *Runtime Generation: Dynamic*.                                            |
 | Players fall through the map        | The pawn spawned before terrain collision existed. Keep *Place Players At Start* on for previews; sessions freeze the pawn until arrival.            |
 | Walls are not cut away              | The wall material lacks the `Cutaway*` parameters. See [Caves](../realization/caves.md#cut-away).                                                    |
-| A side area never appears           | Its rule's count parameter is not bound to the slot's *Count Parameter* in the parent graph, or *Max Count* is 0. Roll the seed in the world editor. |
+| A side area never appears           | The slot's *Count* in the parent graph is not bound to an exposed variable, or *Max Count* is 0. Roll the seed in the world editor. |
 | Clients see a different map         | A layout hash mismatch. Check the log for a snapshot fallback, and make sure clients and server run the same build and assets.                       |

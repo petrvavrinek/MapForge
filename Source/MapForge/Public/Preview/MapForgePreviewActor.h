@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Graph/MapForgeDiagnostics.h"
+#include "Graph/MapForgeVariables.h"
 #include "MapForgeTypes.h"
 
 #include <atomic>
@@ -70,7 +71,7 @@ public:
 
 	/** Applied after the Map Type's own overrides. */
 	UPROPERTY(EditAnywhere, Category = "MapForge|Preview")
-	TArray<FMapForgeParameter> ParameterOverrides;
+	FMapForgeVariableOverrides VariableOverrides;
 
 	/** Layout only = debug overlays. Terrain / Full also realize the layout with the Map Type's realizer stack. */
 	UPROPERTY(EditAnywhere, Category = "MapForge|Preview")

@@ -8,6 +8,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/MultiBox/MultiBoxBuilder.h"
 #include "IContentBrowserSingleton.h"
+#include "Graph/MapForgeGraph.h"
 #include "Graph/MapForgeNode.h"
 #include "MapForgeMapType.h"
 #include "Preview/MapForgePreviewActor.h"
@@ -151,15 +152,13 @@ public:
 			{
 				Info.Add(FString::Printf(TEXT("seed %d"), R->Seed));
 			}
-			if (Node.MapType)
+			const UMapForgeGraph* Graph = Node.MapType ? Node.MapType->Graph.Get() : nullptr;
+			if (const FPropertyBagPropertyDesc* AreaLevel = Graph ? Graph->FindVariable(TEXT("AreaLevel")) : nullptr)
 			{
-				for (const FMapForgeParameter& P : Node.MapType->GetEffectiveParameters(Node.ParameterOverrides))
-				{
-					if (P.Name == TEXT("AreaLevel"))
-					{
-						Info.Add(FString::Printf(TEXT("area level %g"), P.Value));
-					}
-				}
+				const FMapForgeVariableOverrides Overrides = Node.MapType->CombineOverrides(Node.VariableOverrides);
+				const FMapForgeValueRef Own = Overrides.Find(AreaLevel->ID);
+				const FMapForgeValueRef Value = Own.Property ? Own : Graph->GetVariableDefault(AreaLevel->ID);
+				Info.Add(FString::Printf(TEXT("area level %g"), Value.ToNumber()));
 			}
 			Box.Lines.Add(FString::Join(Info, TEXT("   ")));
 
@@ -1679,7 +1678,7 @@ void SMapForgeWorldView::AddSideAreaRule(FName Node)
 			Rules->Node = Node;
 		}
 		FMapForgeSideAreaRule& Rule = Rules->Rules.AddDefaulted_GetRef();
-		// Default to the first slot of the map with a count parameter that no rule uses yet.
+		// Default to the first slot of the map whose count the rule can set and that no rule uses yet.
 		TArray<FMapForgePortalSlotInfo> Slots;
 		if (const FMapForgeWorldNode* Parent = World->FindNode(Node); Parent && Parent->MapType)
 		{
@@ -1688,10 +1687,9 @@ void SMapForgeWorldView::AddSideAreaRule(FName Node)
 		for (const FMapForgePortalSlotInfo& Slot : Slots)
 		{
 			const bool bUsed = Rules->Rules.ContainsByPredicate([&](const FMapForgeSideAreaRule& R) { return &R != &Rule && R.PortalSlot == Slot.Key; });
-			if (!Slot.CountParameter.IsNone() && !bUsed)
+			if (Slot.CountVariable.IsValid() && !bUsed)
 			{
 				Rule.PortalSlot = Slot.Key;
-				Rule.CountParameter = Slot.CountParameter;
 				break;
 			}
 		}
@@ -1876,7 +1874,7 @@ void SMapForgeWorldView::OpenPreview(const FMapForgeRolledNode& Node) const
 	}
 	Preview->MapType = Node.MapType;
 	Preview->Seed = Node.Seed;
-	Preview->ParameterOverrides = Node.ParameterOverrides;
+	Preview->VariableOverrides = Node.VariableOverrides;
 	Preview->Stage = EMapForgePreviewStage::Full;
 	Preview->Generate();
 

@@ -10,6 +10,7 @@
 #include "Nodes/MapForgeNodes_Subgraph.h"
 #include "Nodes/MapForgeNodes_Topology.h"
 #include "Misc/AutomationTest.h"
+#include "Tests/MapForgeTestValues.h"
 #include "UObject/Package.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Util/MapForgeGeometry.h"
@@ -47,12 +48,11 @@ namespace UE::MapForge::ForestTests
 	FMapForgeGenerateResult RunForest(const TSharedPtr<const FMapForgeCompiledGraph>& Compiled, int32 Seed, bool bParallel, double MapSize)
 	{
 		FMapForgeGenerateRequest Request;
-		Request.Graph = Compiled;
+		Request.Graph = Tests::WithValues(Compiled, { { TEXT("MapSize"), MapSize } });
 		Request.Seed = Seed;
 		Request.MapTypeId = TEXT("ForestTest");
 		Request.bParallel = bParallel;
 		Request.MaxAttempts = 8;
-		Request.ParameterOverrides.Add(FMapForgeParameter(TEXT("MapSize"), MapSize));
 		return FMapForgeExecutor::Generate(Request);
 	}
 
@@ -268,14 +268,13 @@ bool FMapForgeForestExampleAssetTest::RunTest(const FString& Parameters)
 	}
 	TArray<FMapForgeDiagnostic> Diagnostics;
 	FMapForgeGenerateRequest Request;
-	Request.Graph = MapType->Graph->Compile(Diagnostics);
+	Request.Graph = MapType->Compile(Diagnostics);
 	if (!TestTrue(TEXT("Forest asset compiles"), Request.Graph.IsValid()))
 	{
 		return false;
 	}
 	Request.Seed = 1;
 	Request.MapTypeId = MapType->GetMapTypeId();
-	Request.ParameterOverrides = MapType->ParameterOverrides;
 	Request.MaxAttempts = MapType->MaxAttempts;
 	const FMapForgeGenerateResult Result = FMapForgeExecutor::Generate(Request);
 	TestTrue(TEXT("Forest asset generates"), Result.IsSuccess());

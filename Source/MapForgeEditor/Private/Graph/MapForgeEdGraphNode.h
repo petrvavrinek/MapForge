@@ -8,8 +8,9 @@
 class UMapForgeEdGraph;
 class UMapForgeNode;
 struct FMapForgePinDesc;
+struct FMapForgeSettingPath;
 
-/** Mirror of one UMapForgeNode. Pins come from the runtime node's DeclarePins. */
+/** Mirror of one UMapForgeNode. Pins come from the runtime node's GetAllPins. */
 UCLASS()
 class UMapForgeEdGraphNode : public UEdGraphNode
 {
@@ -52,6 +53,8 @@ public:
 	virtual bool IncludeParentNodeContextMenu() const override { return true; }
 
 protected:
+	/** The value a setting has while its pin is not linked. */
+	FString DescribeOwnValue(const FMapForgeSettingPath& Setting) const;
 	UEdGraphPin* CreateMapForgePin(EEdGraphPinDirection Direction, const FMapForgePinDesc& Desc);
 };
 

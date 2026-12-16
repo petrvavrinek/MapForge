@@ -442,7 +442,8 @@ private:
 	/** Hides every instance the local players are not in (or travelling to). */
 	void UpdateLocalVisibility();
 
-	TSharedPtr<const FMapForgeCompiledGraph> GetCompiledGraph(const UMapForgeMapType* MapType);
+	/** The Map Type's graph with its values and Extra (a world node's) on top. Compiled once per Map Type; the values are applied to that. */
+	TSharedPtr<const FMapForgeCompiledGraph> GetCompiledGraph(const UMapForgeMapType* MapType, const FMapForgeVariableOverrides& Extra);
 
 	void HandlePostLogin(AGameModeBase* GameMode, APlayerController* NewPlayer);
 

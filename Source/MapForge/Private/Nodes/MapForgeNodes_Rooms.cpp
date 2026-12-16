@@ -37,14 +37,14 @@ void UMapForgeNode_RoomGrammar::GetPortalSlots(TArray<FMapForgePortalSlotInfo>& 
 		FMapForgePortalSlotInfo& Info = OutSlots.AddDefaulted_GetRef();
 		Info.Key = Key;
 		Info.Count = Count;
-		Info.CountParameter = CountProperty.IsNone() ? NAME_None : FindParameterBinding(CountProperty);
+		Info.CountSetting = FMapForgeSettingPath(CountProperty);
 		Info.bAlwaysNumbered = bNumbered;
 		Info.Placement = Placement;
 		Info.SourceNode = GetNodeGuid();
 		Info.SourceNodeTitle = GetNodeTitle();
 	};
 	Add(TEXT("Entry"), 1, NAME_None, false, TEXT("in the entry room"));
-	Add(TEXT("MainExit"), FMath::Clamp(MainExitCount, 0, 1), GET_MEMBER_NAME_CHECKED(ThisClass, MainExitCount), false, TEXT("in the last room of the main path"));
+	Add(TEXT("MainExit"), MainExitCount, GET_MEMBER_NAME_CHECKED(ThisClass, MainExitCount), false, TEXT("in the last room of the main path"));
 	Add(TEXT("Side"), SideExitCount, GET_MEMBER_NAME_CHECKED(ThisClass, SideExitCount), true, TEXT("at branch ends"));
 }
 
@@ -55,18 +55,18 @@ void UMapForgeNode_RoomGrammar::DeclarePins(FMapForgePinDeclarations& Pins) cons
 
 EMapForgeNodeResult UMapForgeNode_RoomGrammar::Execute(FMapForgeNodeContext& Ctx) const
 {
-	const int32 MainMin = FMath::Clamp(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MainPathMin), MainPathMin), 1, 64);
-	const int32 MainMax = FMath::Clamp(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MainPathMax), MainPathMax), MainMin, 64);
-	const int32 BranchMin = FMath::Clamp(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, BranchCountMin), BranchCountMin), 0, 32);
-	const int32 BranchMax = FMath::Clamp(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, BranchCountMax), BranchCountMax), BranchMin, 32);
-	const int32 LengthMin = FMath::Clamp(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, BranchLengthMin), BranchLengthMin), 1, 16);
-	const int32 LengthMax = FMath::Clamp(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, BranchLengthMax), BranchLengthMax), LengthMin, 16);
-	const int32 DeadMin = FMath::Clamp(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, DeadEndCountMin), DeadEndCountMin), 0, 32);
-	const int32 DeadMax = FMath::Clamp(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, DeadEndCountMax), DeadEndCountMax), DeadMin, 32);
-	const int32 MaxAttach = FMath::Clamp(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MaxAttachmentsPerRoom), MaxAttachmentsPerRoom), 0, 8);
-	const double Corridors = FMath::Clamp<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, CorridorChance), CorridorChance), 0.0, 1.0);
-	const bool bExit = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MainExitCount), MainExitCount) > 0;
-	const int32 SideExits = FMath::Clamp(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, SideExitCount), SideExitCount), 0, 8);
+	const int32 MainMin = FMath::Clamp(MainPathMin, 1, 64);
+	const int32 MainMax = FMath::Clamp(MainPathMax, MainMin, 64);
+	const int32 BranchMin = FMath::Clamp(BranchCountMin, 0, 32);
+	const int32 BranchMax = FMath::Clamp(BranchCountMax, BranchMin, 32);
+	const int32 LengthMin = FMath::Clamp(BranchLengthMin, 1, 16);
+	const int32 LengthMax = FMath::Clamp(BranchLengthMax, LengthMin, 16);
+	const int32 DeadMin = FMath::Clamp(DeadEndCountMin, 0, 32);
+	const int32 DeadMax = FMath::Clamp(DeadEndCountMax, DeadMin, 32);
+	const int32 MaxAttach = FMath::Clamp(MaxAttachmentsPerRoom, 0, 8);
+	const double Corridors = FMath::Clamp<double>(CorridorChance, 0.0, 1.0);
+	const bool bExit = MainExitCount > 0;
+	const int32 SideExits = FMath::Clamp(SideExitCount, 0, 8);
 	if (!EntryRole.IsValid() || !ChamberRole.IsValid() || (bExit && !ExitRole.IsValid()) || (SideExits > 0 && !ExitRole.IsValid()))
 	{
 		Ctx.Error(TEXT("Set the Entry, Exit and Chamber roles."));
@@ -392,12 +392,12 @@ EMapForgeNodeResult UMapForgeNode_PlaceRoomModules::Execute(FMapForgeNodeContext
 	const FKitData& KitRef = *KitData;
 
 	FPlaceSettings Settings;
-	Settings.MaxSteps = FMath::Max(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MaxSteps), MaxSteps), 1);
-	Settings.MaxSize = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MaxSize), MaxSize), 0.0);
+	Settings.MaxSteps = FMath::Max(MaxSteps, 1);
+	Settings.MaxSize = FMath::Max<double>(MaxSize, 0.0);
 	Settings.FallbackTag = FallbackRole;
-	const double Pad = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Margin), Margin), 0.0);
-	const double Cell = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, CellSize), CellSize), 10.0);
-	const double Inset = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, PortalInset), PortalInset), 0.0);
+	const double Pad = FMath::Max<double>(Margin, 0.0);
+	const double Cell = FMath::Max<double>(CellSize, 10.0);
+	const double Inset = FMath::Max<double>(PortalInset, 0.0);
 
 	FRandomStream& Random = Ctx.GetRandom();
 	TSharedRef<FMapForgeRoomGraphData> OutGraph = MakeShared<FMapForgeRoomGraphData>();

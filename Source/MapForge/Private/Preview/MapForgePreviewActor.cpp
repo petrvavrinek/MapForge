@@ -63,7 +63,7 @@ void AMapForgePreviewActor::Generate()
 	const UMapForgeMapType* Settings = MapType && MapType->Graph == Graph ? MapType.Get() : nullptr;
 
 	TArray<FMapForgeDiagnostic> CompileDiagnostics;
-	const TSharedPtr<const FMapForgeCompiledGraph> Compiled = Graph->Compile(CompileDiagnostics);
+	const TSharedPtr<const FMapForgeCompiledGraph> Compiled = Graph->Compile(CompileDiagnostics, Settings ? Settings->CombineOverrides(VariableOverrides) : VariableOverrides);
 	UE::MapForge::LogDiagnostics(CompileDiagnostics, FString::Printf(TEXT("%s compile: "), *GetActorNameOrLabel()));
 	if (!Compiled)
 	{
@@ -88,14 +88,12 @@ void AMapForgePreviewActor::Generate()
 	if (Settings)
 	{
 		Request.MapTypeId = Settings->GetMapTypeId();
-		Request.ParameterOverrides = Settings->ParameterOverrides;
 		Request.MaxAttempts = Settings->MaxAttempts;
 	}
 	else
 	{
 		Request.MapTypeId = Graph->GetFName();
 	}
-	Request.ParameterOverrides.Append(ParameterOverrides);
 	Request.CancelFlag = MakeShared<std::atomic<bool>>(false);
 	// Editor-only actor: keep every node's output shapes for the graph editor's "inspect node".
 	Request.bCaptureInspectShapes = true;

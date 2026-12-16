@@ -31,7 +31,7 @@ With **Stage** set to *Layout only*, the preview draws the layout as debug overl
 | ------------------------ | ----------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | Map Type                 |             | The map to preview.                                                                                                                 |
 | Seed                     | 1           |                                                                                                                                     |
-| Parameter Overrides      |             | Applied after the Map Type's own overrides.                                                                                         |
+| Variable Overrides       |             | Applied after the Map Type's own overrides.                                                                                         |
 | Stage                    | Layout only | **Layout only**: debug overlays, instant. **Terrain**: overlays plus the Terrain realizer. **Full**: every realizer of the stack.   |
 | Generate On Begin Play   | true        | In PIE and game worlds: generate this seed at BeginPlay and realize it at *Stage*, budgeted like at runtime. Lets you walk the map. |
 | Place Players At Start   | true        | In game worlds: when realization finishes, move every player's pawn to the layout's player start.                                   |

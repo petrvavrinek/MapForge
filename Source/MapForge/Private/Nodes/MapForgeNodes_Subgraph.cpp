@@ -54,25 +54,8 @@ EMapForgeNodeResult UMapForgeNode_Subgraph::Execute(FMapForgeNodeContext& Ctx) c
 		Inputs.Add(Ctx.GetInputData(Pin.Name));
 	}
 
-	// Same-named outer parameter, else this node's override, else the inner default.
-	TArray<double> Parameters;
-	for (const FMapForgeParameter& Inner : Sub->Parameters)
-	{
-		double Value = Inner.Value;
-		if (!Ctx.TryGetParameter(Inner.Name, Value))
-		{
-			for (const FMapForgeParameter& Override : ParameterOverrides)
-			{
-				if (Override.Name == Inner.Name)
-				{
-					Value = Override.Value;
-				}
-			}
-		}
-		Parameters.Add(Value);
-	}
-
-	FMapForgeSubgraphRun Run = FMapForgeExecutor::RunSubgraph(*Sub, Inputs, Parameters, Ctx.GetSeed(), Ctx.GetAttempt(), Ctx.GetCancelFlag());
+	// The compiler already wrote this node's variable values into the compiled subgraph.
+	FMapForgeSubgraphRun Run = FMapForgeExecutor::RunSubgraph(*Sub, Inputs, Ctx.GetSeed(), Ctx.GetAttempt(), Ctx.GetCancelFlag());
 
 	for (const FMapForgeDiagnostic& D : Run.Diagnostics)
 	{

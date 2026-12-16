@@ -22,11 +22,10 @@ enum class EMapForgeGenerateStatus : uint8
 
 struct FMapForgeGenerateRequest
 {
+	/** Compiled with the variable values to generate with. */
 	TSharedPtr<const FMapForgeCompiledGraph> Graph;
 	int32 Seed = 0;
 	FName MapTypeId;
-	/** Applied over the graph defaults in order (later wins): Map Type overrides, then preview/world overrides. */
-	TArray<FMapForgeParameter> ParameterOverrides;
 	int32 MaxAttempts = 8;
 	/** Run independent branches as UE::Tasks. Off = run nodes one by one in topological order. */
 	bool bParallel = true;
@@ -47,7 +46,7 @@ struct FMapForgeGenerateResult
 	FMapLayout Layout;
 	/** Attempts made (1 = first try succeeded). */
 	int32 Attempts = 0;
-	/** Compile/parameter messages, then node messages of every attempt in topological order. */
+	/** Compile messages, then node messages of every attempt in topological order. */
 	TArray<FMapForgeDiagnostic> Diagnostics;
 	/** Debug shapes of the final attempt, in topological order. */
 	TArray<FMapForgeDebugShape> DebugShapes;
@@ -91,5 +90,5 @@ public:
 	 * Inputs are parallel to Graph.SubgraphInputs (null = unconnected optional input).
 	 */
 	static FMapForgeSubgraphRun RunSubgraph(const FMapForgeCompiledGraph& Graph, TConstArrayView<TSharedPtr<const FMapForgePinData>> Inputs,
-		TConstArrayView<double> Parameters, int32 Seed, int32 Attempt, const std::atomic<bool>* CancelFlag);
+		int32 Seed, int32 Attempt, const std::atomic<bool>* CancelFlag);
 };

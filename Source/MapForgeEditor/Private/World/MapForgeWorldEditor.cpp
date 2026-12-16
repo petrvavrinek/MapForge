@@ -55,12 +55,6 @@ void FMapForgeWorldEditor::Init(EToolkitMode::Type Mode, const TSharedPtr<IToolk
 	FDetailsViewArgs Args;
 	Args.NameAreaSettings = FDetailsViewArgs::HideNameArea;
 	Details = PropertyEditor.CreateDetailView(Args);
-	const FName ParameterStruct = FMapForgeParameter::StaticStruct()->GetFName();
-	auto MakeParameterCustomization = FOnGetPropertyTypeCustomizationInstance::CreateLambda([]
-	{
-		return MakeShared<UE::MapForge::Editor::FParameterOverrideCustomization>();
-	});
-	Details->RegisterInstancedCustomPropertyTypeLayout(ParameterStruct, MakeParameterCustomization);
 	Details->SetObject(InAsset);
 
 	FDetailsViewArgs SelectionArgs;
@@ -77,7 +71,6 @@ void FMapForgeWorldEditor::Init(EToolkitMode::Type Mode, const TSharedPtr<IToolk
 	{
 		return MakeShared<UE::MapForge::Editor::FSideAreaRuleCustomization>();
 	}));
-	SelectionDetails->RegisterInstancedCustomPropertyTypeLayout(ParameterStruct, MakeParameterCustomization);
 	SelectionDetails->SetObject(Selection);
 
 	View = SNew(SMapForgeWorldView, InAsset)
@@ -207,6 +200,11 @@ bool FMapForgeWorldEditor::IsSelectionPropertyVisible(const FPropertyAndParent& 
 	}
 	// The top-level property decides (nested properties follow their parent).
 	const FProperty* Top = PropertyAndParent.ParentProperties.IsEmpty() ? &PropertyAndParent.Property : PropertyAndParent.ParentProperties.Last();
+	if (Top->GetOwnerClass() != UMapForgeWorldSelection::StaticClass())
+	{
+		// A variable in an overrides list: its row belongs to a property that passed this filter.
+		return true;
+	}
 	const FName Name = Top->GetFName();
 	switch (Selection->Kind)
 	{

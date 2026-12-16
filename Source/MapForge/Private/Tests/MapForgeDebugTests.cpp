@@ -44,7 +44,7 @@ namespace UE::MapForge::DebugTests
 			{
 				MapType->Realizers.Add(NewObject<UMapForgeRealizer>(MapType.Get(), Class));
 			}
-			MapType->ParameterOverrides = { FMapForgeParameter(TEXT("MapSize"), 70000.0), FMapForgeParameter(TEXT("RiverCount"), 0.0) };
+			MapType->VariableOverrides = FMapForgeVariableOverrides::FromNumbers(MapType->Graph, { { TEXT("MapSize"), 70000.0 }, { TEXT("RiverCount"), 0.0 } });
 
 			WorldAsset = TStrongObjectPtr<UMapForgeWorldAsset>(NewObject<UMapForgeWorldAsset>(GetTransientPackage()));
 			for (int32 I = 0; I < 2; ++I)
@@ -52,7 +52,7 @@ namespace UE::MapForge::DebugTests
 				FMapForgeWorldNode& Node = WorldAsset->Nodes.AddDefaulted_GetRef();
 				Node.Id = FName(*FString::Printf(TEXT("N%d"), I));
 				Node.MapType = MapType.Get();
-				Node.ParameterOverrides = { FMapForgeParameter(TEXT("SideExitCount"), 0.0) };
+				Node.VariableOverrides = FMapForgeVariableOverrides::FromNumbers(MapType->Graph, { { TEXT("SideExitCount"), 0.0 } });
 			}
 			FMapForgeWorldLink& Link = WorldAsset->Links.AddDefaulted_GetRef();
 			Link.FromNode = TEXT("N0");

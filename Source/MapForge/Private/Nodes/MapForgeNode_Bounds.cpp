@@ -10,14 +10,14 @@ void UMapForgeNode_Bounds::DeclarePins(FMapForgePinDeclarations& Pins) const
 
 EMapForgeNodeResult UMapForgeNode_Bounds::Execute(FMapForgeNodeContext& Ctx) const
 {
-	const double Width = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, SizeX), SizeX);
-	const double Height = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, SizeY), SizeY);
-	const bool bOrganic = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, bOrganicEdge), bOrganicEdge);
-	const double Inset = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, EdgeInset), EdgeInset);
-	const double Amplitude = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, EdgeNoiseAmplitude), EdgeNoiseAmplitude);
-	const double Frequency = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, EdgeNoiseFrequency), EdgeNoiseFrequency);
-	const double Squareness = FMath::Clamp<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, CornerSquareness), CornerSquareness), 2.0, 16.0);
-	const int32 Segments = FMath::Clamp(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, BoundarySegments), BoundarySegments), 16, 1024);
+	const double Width = SizeX;
+	const double Height = SizeY;
+	const bool bOrganic = bOrganicEdge;
+	const double Inset = EdgeInset;
+	const double Amplitude = EdgeNoiseAmplitude;
+	const double Frequency = EdgeNoiseFrequency;
+	const double Squareness = FMath::Clamp<double>(CornerSquareness, 2.0, 16.0);
+	const int32 Segments = FMath::Clamp(BoundarySegments, 16, 1024);
 
 	if (Width < 1000.0 || Height < 1000.0)
 	{

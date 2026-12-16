@@ -117,36 +117,13 @@ namespace UE::MapForge::Editor
 			return Outers.Num() == 1 ? Cast<UMapForgeWorldSelection>(Outers[0]) : nullptr;
 		}
 
-		/** Map Type of the struct holding the array this element is in (a world node or a side-area choice). */
-		UMapForgeMapType* GetOwnerMapType(const TSharedRef<IPropertyHandle>& Element)
-		{
-			TSharedPtr<IPropertyHandle> Owner = Element->GetParentHandle();
-			Owner = Owner ? Owner->GetParentHandle() : nullptr;
-			const TSharedPtr<IPropertyHandle> MapTypeHandle = Owner ? Owner->GetChildHandle(TEXT("MapType")) : nullptr;
-			UObject* Object = nullptr;
-			return MapTypeHandle && MapTypeHandle->GetValue(Object) == FPropertyAccess::Success ? Cast<UMapForgeMapType>(Object) : nullptr;
-		}
-
-		void AddParameterOptions(const UMapForgeMapType* MapType, TArray<FNameOption>& Out)
-		{
-			if (!MapType)
-			{
-				return;
-			}
-			for (const FMapForgeParameter& P : MapType->GetEffectiveParameters())
-			{
-				Out.Add({ P.Name, FString::Printf(TEXT("default %g"), P.Value) });
-			}
-		}
-
 		FString DescribeSlot(const FMapForgePortalSlotInfo& Slot)
 		{
-			FString Note = Slot.Placement;
-			if (!Slot.CountParameter.IsNone())
+			if (Slot.CountVariable.IsValid())
 			{
-				Note += FString::Printf(TEXT("%scount from %s"), Note.IsEmpty() ? TEXT("") : TEXT(", "), *Slot.CountParameter.ToString());
+				return Slot.Placement;
 			}
-			return Note;
+			return Slot.Placement + (Slot.Placement.IsEmpty() ? TEXT("") : TEXT(", ")) + TEXT("count not bound to an exposed variable");
 		}
 	}
 
@@ -291,8 +268,6 @@ namespace UE::MapForge::Editor
 				Selection->Node.MapType->GetPortalSlots(Out);
 			}
 		};
-		const TSharedPtr<IPropertyHandle> CountHandle = Handle->GetChildHandle(GET_MEMBER_NAME_CHECKED(FMapForgeSideAreaRule, CountParameter));
-
 		uint32 NumChildren = 0;
 		Handle->GetNumChildren(NumChildren);
 		for (uint32 I = 0; I < NumChildren; ++I)
@@ -314,25 +289,7 @@ namespace UE::MapForge::Editor
 						}
 					},
 					LOCTEXT("NoSlots", "This map's Map Type declares no portal slots."),
-					LOCTEXT("UnknownSlot", "This map's Map Type has no portal slot with this key."),
-					// Picking a slot also picks the parameter that sets its count.
-					[GetSlots, CountHandle](FName Key)
-					{
-						TArray<FMapForgePortalSlotInfo> Slots;
-						GetSlots(Slots);
-						const FMapForgePortalSlotInfo* Slot = Slots.FindByPredicate([Key](const FMapForgePortalSlotInfo& S) { return S.Key == Key; });
-						if (Slot && !Slot->CountParameter.IsNone() && CountHandle)
-						{
-							CountHandle->SetValue(Slot->CountParameter);
-						}
-					});
-			}
-			else if (Name == GET_MEMBER_NAME_CHECKED(FMapForgeSideAreaRule, CountParameter))
-			{
-				Field = MakeNameField(Child,
-					[Selection](TArray<FNameOption>& Out) { AddParameterOptions(Selection.IsValid() ? Selection->Node.MapType.Get() : nullptr, Out); },
-					LOCTEXT("NoParameters", "This map's Map Type has no graph parameters."),
-					LOCTEXT("UnknownParameter", "This map's Map Type has no graph parameter with this name."));
+					LOCTEXT("UnknownSlot", "This map's Map Type has no portal slot with this key."));
 			}
 			else if (Name == GET_MEMBER_NAME_CHECKED(FMapForgeSideAreaRule, ArrivalPortal))
 			{
@@ -353,7 +310,7 @@ namespace UE::MapForge::Editor
 								continue;
 							}
 							TArray<FName> ChoiceKeys;
-							Choice.MapType->GetPortalKeys(Choice.ParameterOverrides, ChoiceKeys);
+							Choice.MapType->GetPortalKeys(Choice.VariableOverrides, ChoiceKeys);
 							for (const FName Key : ChoiceKeys)
 							{
 								Keys.FindOrAdd(Key).Add(Choice.Name.IsNone() ? GetNameSafe(Choice.MapType) : Choice.Name.ToString());
@@ -377,48 +334,6 @@ namespace UE::MapForge::Editor
 		}
 	}
 
-	// -----------------------------------------------------------------------------------------------------------------
-
-	void FParameterOverrideCustomization::CustomizeHeader(TSharedRef<IPropertyHandle> Handle, FDetailWidgetRow& Row, IPropertyTypeCustomizationUtils& Utils)
-	{
-		using namespace WorldDetailsPrivate;
-		const TSharedPtr<IPropertyHandle> NameHandle = Handle->GetChildHandle(GET_MEMBER_NAME_CHECKED(FMapForgeParameter, Name));
-		const TSharedPtr<IPropertyHandle> ValueHandle = Handle->GetChildHandle(GET_MEMBER_NAME_CHECKED(FMapForgeParameter, Value));
-		if (!NameHandle || !ValueHandle)
-		{
-			return;
-		}
-		auto GetOptions = [Handle](TArray<FNameOption>& Out) { AddParameterOptions(GetOwnerMapType(Handle), Out); };
-		Row.NameContent().MinDesiredWidth(200.f)
-		[
-			MakeNameField(NameHandle.ToSharedRef(), GetOptions,
-				LOCTEXT("NoOwnerParameters", "Set a Map Type first: its graph parameters are listed here."),
-				LOCTEXT("UnknownOwnerParameter", "The Map Type has no graph parameter with this name."),
-				// A new override starts from the current value instead of 0.
-				[Handle, ValueHandle](FName Picked)
-				{
-					double Value = 0.0;
-					if (ValueHandle->GetValue(Value) != FPropertyAccess::Success || Value != 0.0)
-					{
-						return;
-					}
-					if (const UMapForgeMapType* MapType = GetOwnerMapType(Handle))
-					{
-						for (const FMapForgeParameter& P : MapType->GetEffectiveParameters())
-						{
-							if (P.Name == Picked)
-							{
-								ValueHandle->SetValue(P.Value);
-							}
-						}
-					}
-				})
-		]
-		.ValueContent().MinDesiredWidth(100.f)
-		[
-			ValueHandle->CreatePropertyValueWidget()
-		];
-	}
 }
 
 #undef LOCTEXT_NAMESPACE

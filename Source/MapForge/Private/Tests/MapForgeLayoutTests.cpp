@@ -7,6 +7,7 @@
 #include "Layout/MapForgeLayoutHash.h"
 #include "MapForgeMapType.h"
 #include "Misc/AutomationTest.h"
+#include "Tests/MapForgeTestValues.h"
 #include "Nodes/MapForgeNode_Bounds.h"
 #include "Nodes/MapForgeNode_LayoutOutput.h"
 #include "Nodes/MapForgeNode_NoiseHeight.h"
@@ -275,7 +276,7 @@ bool FMapForgeLayoutExampleAssetTest::RunTest(const FString& Parameters)
 	}
 
 	TArray<FMapForgeDiagnostic> Diagnostics;
-	const TSharedPtr<const FMapForgeCompiledGraph> Compiled = MapType->Graph->Compile(Diagnostics);
+	const TSharedPtr<const FMapForgeCompiledGraph> Compiled = MapType->Compile(Diagnostics);
 	if (!TestTrue(TEXT("Example graph compiles"), Compiled.IsValid()))
 	{
 		return false;
@@ -285,14 +286,13 @@ bool FMapForgeLayoutExampleAssetTest::RunTest(const FString& Parameters)
 	Request.Graph = Compiled;
 	Request.Seed = 1;
 	Request.MapTypeId = MapType->GetMapTypeId();
-	Request.ParameterOverrides = MapType->ParameterOverrides;
 	const FMapForgeGenerateResult Default = FMapForgeExecutor::Generate(Request);
 	TestTrue(TEXT("Example generates"), Default.IsSuccess());
 	TestTrue(TEXT("Example has regions"), Default.Layout.Regions.Num() > 20);
 	TestTrue(TEXT("Example has a heightfield"), Default.Layout.HeightField.IsValid());
 
 	// A larger RegionSpacing override must reach the bound Poisson property: fewer regions.
-	Request.ParameterOverrides.Add(FMapForgeParameter(TEXT("RegionSpacing"), 8000.0));
+	Request.Graph = UE::MapForge::Tests::WithValues(Compiled, { { TEXT("RegionSpacing"), 8000.0 } });
 	const FMapForgeGenerateResult Sparse = FMapForgeExecutor::Generate(Request);
 	TestTrue(TEXT("Override generates"), Sparse.IsSuccess());
 	TestTrue(TEXT("RegionSpacing override reduces region count"), Sparse.Layout.Regions.Num() < Default.Layout.Regions.Num());

@@ -365,23 +365,27 @@ TArray<FMapForgeInstanceInfo> UMapForgeSubsystem::GetAllInstanceInfos() const
 // ---------------------------------------------------------------------------------------------------------------------
 // Generation and realization
 
-TSharedPtr<const FMapForgeCompiledGraph> UMapForgeSubsystem::GetCompiledGraph(const UMapForgeMapType* MapType)
+TSharedPtr<const FMapForgeCompiledGraph> UMapForgeSubsystem::GetCompiledGraph(const UMapForgeMapType* MapType, const FMapForgeVariableOverrides& Extra)
 {
 	if (!MapType || !MapType->Graph)
 	{
 		return nullptr;
 	}
-	if (const TSharedPtr<const FMapForgeCompiledGraph>* Found = CompiledGraphs.Find(MapType))
-	{
-		return *Found;
-	}
 	TArray<FMapForgeDiagnostic> Diagnostics;
-	TSharedPtr<const FMapForgeCompiledGraph> Compiled = MapType->Graph->Compile(Diagnostics);
-	UE::MapForge::LogDiagnostics(Diagnostics, FString::Printf(TEXT("%s compile: "), *MapType->GetName()));
+	TSharedPtr<const FMapForgeCompiledGraph> Compiled = CompiledGraphs.FindRef(MapType);
+	if (!Compiled)
+	{
+		Compiled = MapType->Graph->Compile(Diagnostics);
+		if (Compiled)
+		{
+			CompiledGraphs.Add(MapType, Compiled);
+		}
+	}
 	if (Compiled)
 	{
-		CompiledGraphs.Add(MapType, Compiled);
+		Compiled = FMapForgeCompiler::ApplyOverrides(Compiled.ToSharedRef(), MapType->CombineOverrides(Extra), Diagnostics);
 	}
+	UE::MapForge::LogDiagnostics(Diagnostics, FString::Printf(TEXT("%s compile: "), *MapType->GetName()));
 	return Compiled;
 }
 
@@ -458,7 +462,7 @@ AMapForgeInstance* UMapForgeSubsystem::RequestInstanceBlocking(FName WorldNode, 
 void UMapForgeSubsystem::StartGeneration(FMapForgeInstanceRecord& Record, bool bBlocking)
 {
 	const UMapForgeMapType* MapType = Record.Node.MapType;
-	const TSharedPtr<const FMapForgeCompiledGraph> Compiled = GetCompiledGraph(MapType);
+	const TSharedPtr<const FMapForgeCompiledGraph> Compiled = GetCompiledGraph(MapType, Record.Node.VariableOverrides);
 	if (!Compiled)
 	{
 		UE_VLOG_UELOG(this, LogMapForge, Error, TEXT("Instance %s: Map Type '%s' has no graph that compiles."), *Record.Node.Id.ToString(), *GetNameSafe(MapType));
@@ -474,8 +478,6 @@ void UMapForgeSubsystem::StartGeneration(FMapForgeInstanceRecord& Record, bool b
 	Request.Graph = Compiled;
 	Request.Seed = Record.Node.Seed;
 	Request.MapTypeId = MapType->GetMapTypeId();
-	Request.ParameterOverrides = MapType->ParameterOverrides;
-	Request.ParameterOverrides.Append(Record.Node.ParameterOverrides);
 	Request.MaxAttempts = MapType->MaxAttempts;
 
 	const FName Node = Record.Node.Id;

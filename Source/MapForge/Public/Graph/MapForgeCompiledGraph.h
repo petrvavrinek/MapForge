@@ -25,9 +25,34 @@ struct FMapForgeCompiledOutput
 	int32 Slot = INDEX_NONE;
 };
 
+/** Where a bound setting or a value input gets its value: a variable, or the result of a value node. */
+struct FMapForgeCompiledValueSource
+{
+	FGuid Variable;
+	/** Index into FMapForgeCompiledGraph::ValueNodes, or INDEX_NONE for a variable. */
+	int32 ValueNode = INDEX_NONE;
+};
+
+struct FMapForgeCompiledBinding
+{
+	FMapForgeSettingPath Setting;
+	FMapForgeCompiledValueSource Source;
+};
+
+/** A math node on variable values. Evaluated whenever variable values are applied, never during generation. */
+struct FMapForgeCompiledValueNode
+{
+	TStrongObjectPtr<UMapForgeNode> Node;
+	/** Linked inputs. The others use the node's own property. */
+	TArray<FMapForgeCompiledBinding> Inputs;
+};
+
 struct FMapForgeCompiledNode
 {
-	/** Private snapshot of the authored node, so editing the asset never races a running generation. */
+	/**
+	 * Private snapshot of the authored node with the bound values written to its settings, so editing the asset never races a running generation.
+	 * Immutable: graphs compiled for other variable values share it as long as its values are the same.
+	 */
 	TStrongObjectPtr<UMapForgeNode> Node;
 	/** Seeds the node's random stream and element ids. Inside a subgraph: combined with the Subgraph node's GUID. */
 	FGuid Guid;
@@ -36,14 +61,14 @@ struct FMapForgeCompiledNode
 	TArray<FMapForgeCompiledOutput> Outputs;
 	/** Compiled indices of nodes this one reads from (sorted, unique). */
 	TArray<int32> Upstream;
-	/** Bound node property -> index into the graph parameters. */
-	TArray<TPair<FName, int32>> Bindings;
+	/** Settings that depend on variables. */
+	TArray<FMapForgeCompiledBinding> Bindings;
 	/** Subgraph nodes: the referenced graph, compiled in subgraph mode. */
 	TSharedPtr<const FMapForgeCompiledGraph> Subgraph;
 	/** Subgraph Input nodes are not executed: the Subgraph node fills their output slot. */
 	bool bIsSubgraphInput = false;
-	/** What UMapForgeNode::SnapshotReferencedAssets reported about referenced assets (part of the graph version). */
-	FString AssetVersion;
+	/** Hash of the node's class, identity, setting values and links, and of what SnapshotReferencedAssets reported about referenced assets. */
+	uint64 ContentHash = 0;
 };
 
 /** One pin of a subgraph's interface (a Subgraph Input or Subgraph Output node). */
@@ -60,26 +85,27 @@ struct FMapForgeCompiledInterfacePin
 struct MAPFORGE_API FMapForgeCompiledGraph
 {
 	FString GraphName;
-	/** Content hash of nodes, settings, links and parameters. */
+	/** Content hash of nodes, links and the setting values they run with. Renaming or regrouping variables does not change it. */
 	uint64 GraphVersion = 0;
 	TArray<FMapForgeCompiledNode> Nodes;
 	int32 NumSlots = 0;
 	/** Compiled index of the Layout Output node and the slot of its Layout pin. */
 	int32 OutputNodeIndex = INDEX_NONE;
 	int32 OutputSlot = INDEX_NONE;
-	/** Exposed parameters with their defaults. */
-	TArray<FMapForgeParameter> Parameters;
+
+	/** The graph's variables with their defaults, and those that cannot be overridden. */
+	FInstancedPropertyBag Variables;
+	TSet<FGuid> PrivateVariables;
+	/** Assets the defaults refer to. */
+	TArray<TStrongObjectPtr<UObject>> VariableReferences;
+	/** In evaluation order. */
+	TArray<FMapForgeCompiledValueNode> ValueNodes;
 
 	/** Compiled in subgraph mode: no Layout Output; data enters and leaves through the interface pins. */
 	bool bIsSubgraph = false;
 	/** In the order of the Subgraph Input / Output nodes in the graph asset. */
 	TArray<FMapForgeCompiledInterfacePin> SubgraphInputs;
 	TArray<FMapForgeCompiledInterfacePin> SubgraphOutputs;
-
-	int32 FindParameter(FName Name) const;
-
-	/** Defaults with overrides applied in order (later wins). Unknown names produce warnings. */
-	TArray<double> ResolveParameters(TConstArrayView<FMapForgeParameter> Overrides, TArray<FMapForgeDiagnostic>& OutDiagnostics) const;
 };
 
 struct FMapForgeCompileOptions
@@ -91,7 +117,7 @@ struct FMapForgeCompileOptions
 };
 
 /**
- * Validates pin types, links and parameter bindings, detects cycles, and sorts topologically.
+ * Validates pin types, links and variable bindings, detects cycles, and sorts topologically.
  * Graphs with Subgraph Output nodes compile in subgraph mode.
  * Game thread only (snapshots the node objects).
  */
@@ -101,6 +127,16 @@ public:
 	/** Returns null if any error was reported. Messages name the offending node. */
 	static TSharedPtr<const FMapForgeCompiledGraph> Compile(const UMapForgeGraph& Graph, TArray<FMapForgeDiagnostic>& OutDiagnostics);
 	static TSharedPtr<const FMapForgeCompiledGraph> Compile(const UMapForgeGraph& Graph, TArray<FMapForgeDiagnostic>& OutDiagnostics, const FMapForgeCompileOptions& Options);
+
+	/**
+	 * The graph with other variable values: defaults with Overrides on top.
+	 * Much cheaper than compiling: only nodes whose values change are copied, everything else is shared with Compiled.
+	 * Overrides of unknown or private variables are ignored with a warning.
+	 * Game thread only.
+	 * Returns null if a referenced asset the new values select cannot be used.
+	 */
+	static TSharedPtr<const FMapForgeCompiledGraph> ApplyOverrides(const TSharedRef<const FMapForgeCompiledGraph>& Compiled, const FMapForgeVariableOverrides& Overrides,
+		TArray<FMapForgeDiagnostic>& OutDiagnostics);
 
 	/** Deep subgraph nesting is refused beyond this depth. */
 	static constexpr int32 MaxSubgraphDepth = 8;

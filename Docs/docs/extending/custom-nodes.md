@@ -73,8 +73,8 @@ EMapForgeNodeResult UMyHighPointsNode::Execute(FMapForgeNodeContext& Ctx) const
 		return EMapForgeNodeResult::Error;
 	}
 
-	// A bound graph parameter replaces the property value.
-	const int32 Keep = FMath::Max(1, Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Count), Count));
+	// If Count is bound to a graph variable, it already holds the variable's value.
+	const int32 Keep = FMath::Max(1, Count);
 
 	TArray<FMapForgePoint> Points = In->Points;
 	Points.StableSort([&](const FMapForgePoint& A, const FMapForgePoint& B)
@@ -102,14 +102,19 @@ EMapForgeNodeResult UMyHighPointsNode::Execute(FMapForgeNodeContext& Ctx) const
 | `GetInput<T>(Pin)`                                | First data linked to an input, or null if unconnected                  |
 | `GetInputs<T>(Pin)`                               | All data linked to a multi-link input, in link order                   |
 | `SetOutput(Pin, Data)`                            | Publishes immutable data on an output                                  |
-| `Resolve(PropertyName, Value)`                    | The property value, replaced by its bound graph parameter if any       |
-| `GetParameter(Name, Default)` / `TryGetParameter` | A graph parameter by name                                              |
 | `GetRandom()`                                     | The node's random stream, the only source of randomness                |
 | `MakeId(Index, Salt)`                             | Stable element id for the Index-th element of the node's sorted output |
 | `GetSeed()`, `GetAttempt()`                       | The run's seed and attempt                                             |
 | `Info`, `Warning`, `Error`                        | Diagnostics shown on the node and in Compiler Results                  |
 | `AddDebugShape`                                   | Shapes drawn when the node is selected in the editor                   |
 | `IsCancelled()`                                   | True when the run was cancelled                                        |
+
+## Settings and variables
+
+Every `EditAnywhere` property of a supported type can be bound to a [graph variable](../graph/variables-and-subgraphs.md) without extra code. Bound values are written to a private copy of the node before `Execute` runs, so read the properties directly.
+
+- Override `CanBindSetting(PropertyName)` and return false for settings that must stay fixed, for example ones that change the node's pins.
+- For settings in an array of structs, give the struct a hidden `UPROPERTY() FGuid ElementId;`. Its fields can then be bound, and the binding stays with the entry when the array is reordered.
 
 ## Pins
 

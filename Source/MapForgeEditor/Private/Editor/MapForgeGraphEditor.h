@@ -13,16 +13,19 @@ class IMessageLogListing;
 class SGraphEditor;
 class SMapForgePalette;
 class SMapForgePreviewViewport;
+class SMapForgeVariables;
 class UEdGraph;
 class UEdGraphNode;
 class UMapForgeEdGraph;
 class UMapForgeGraph;
+class UMapForgeNode;
+class UMapForgeVariableProxy;
 enum class ETransactionStateEventType : uint8;
 struct FMapForgeGenerateResult;
 struct FTransactionContext;
 
 /**
- * Asset editor for UMapForgeGraph: node graph (a UMapForgeEdGraph mirror), node details, palette, graph parameters, compiler results.
+ * Asset editor for UMapForgeGraph: node graph (a UMapForgeEdGraph mirror), node details, palette, variables, compiler results.
  * Compile and Generate Preview on the toolbar; selecting a node inspects it in the level's preview actors.
  */
 class FMapForgeGraphEditor : public FAssetEditorToolkit, public FSelfRegisteringEditorUndoClient, public FGCObject
@@ -82,7 +85,7 @@ private:
 	TSharedRef<SDockTab> SpawnTab_Graph(const FSpawnTabArgs& Args);
 	TSharedRef<SDockTab> SpawnTab_Details(const FSpawnTabArgs& Args);
 	TSharedRef<SDockTab> SpawnTab_Palette(const FSpawnTabArgs& Args);
-	TSharedRef<SDockTab> SpawnTab_Parameters(const FSpawnTabArgs& Args);
+	TSharedRef<SDockTab> SpawnTab_Variables(const FSpawnTabArgs& Args);
 	TSharedRef<SDockTab> SpawnTab_CompilerResults(const FSpawnTabArgs& Args);
 	TSharedRef<SDockTab> SpawnTab_Preview(const FSpawnTabArgs& Args);
 	TSharedRef<SDockTab> SpawnTab_PreviewSettings(const FSpawnTabArgs& Args);
@@ -115,6 +118,14 @@ private:
 	void RegenerateOwnPreview();
 	void SetInspectedNode(const FGuid& RuntimeGuid);
 
+	// Variables
+	/** Shows a variable in the node details, or clears them if the id is invalid. */
+	void OnVariableSelected(const FGuid& Id);
+	/** Selects the nodes that use a variable. */
+	void FindVariableUses(const FGuid& Id);
+	/** The node shown in the details, if it is the only one. */
+	UMapForgeNode* GetNodeInDetails() const;
+
 	// Graph editor events and commands
 	void OnSelectedNodesChanged(const TSet<UObject*>& NewSelection);
 	void OnNodeTitleCommitted(const FText& NewText, ETextCommit::Type CommitInfo, UEdGraphNode* NodeBeingChanged);
@@ -136,10 +147,11 @@ private:
 
 	TObjectPtr<UMapForgeGraph> Graph;
 	TObjectPtr<UMapForgeEdGraph> EdGraph;
+	TObjectPtr<UMapForgeVariableProxy> SelectedVariable;
 
 	TSharedPtr<SGraphEditor> GraphEditor;
 	TSharedPtr<IDetailsView> NodeDetails;
-	TSharedPtr<IDetailsView> ParameterDetails;
+	TSharedPtr<SMapForgeVariables> Variables;
 	TSharedPtr<SMapForgePalette> Palette;
 	TSharedPtr<SMapForgePreviewViewport> PreviewViewport;
 	TSharedPtr<IDetailsView> PreviewSettings;
@@ -164,7 +176,7 @@ private:
 	static const FName GraphTabId;
 	static const FName DetailsTabId;
 	static const FName PaletteTabId;
-	static const FName ParametersTabId;
+	static const FName VariablesTabId;
 	static const FName CompilerResultsTabId;
 	static const FName PreviewTabId;
 	static const FName PreviewSettingsTabId;

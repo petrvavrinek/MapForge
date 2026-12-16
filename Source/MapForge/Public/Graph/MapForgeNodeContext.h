@@ -10,7 +10,8 @@
 #include <type_traits>
 
 /**
- * Everything a node may use during Execute: typed inputs/outputs, its random stream, resolved graph parameters, the cancellation flag and a diagnostics sink.
+ * Everything a node may use during Execute: typed inputs/outputs, its random stream, the cancellation flag and a diagnostics sink.
+ * Settings are read straight from the node's properties: values bound to graph variables were written to them when the graph was compiled.
  */
 class MAPFORGE_API FMapForgeNodeContext
 {
@@ -19,7 +20,6 @@ public:
 		const FMapForgeCompiledGraph& InGraph,
 		int32 InNodeIndex,
 		TArray<TSharedPtr<const FMapForgePinData>>& InSlots,
-		TConstArrayView<double> InParameters,
 		int32 InSeed,
 		int32 InAttempt,
 		const std::atomic<bool>* InCancelFlag);
@@ -87,41 +87,6 @@ public:
 
 	bool IsCancelled() const { return CancelFlag && CancelFlag->load(std::memory_order_relaxed); }
 
-	/**
-	 * Returns the value of a node property, replaced by its bound graph parameter if the node binds one.
-	 * Usage: Ctx.Resolve(GET_MEMBER_NAME_CHECKED(UMyNode, Amplitude), Amplitude).
-	 */
-	template <typename T>
-	T Resolve(FName PropertyName, T Value) const
-	{
-		for (const TPair<FName, int32>& Binding : NodeData.Bindings)
-		{
-			if (Binding.Key == PropertyName)
-			{
-				const double Param = Parameters[Binding.Value];
-				if constexpr (std::is_same_v<T, bool>)
-				{
-					return Param != 0.0;
-				}
-				else if constexpr (std::is_integral_v<T>)
-				{
-					return static_cast<T>(FMath::RoundToInt64(Param));
-				}
-				else
-				{
-					return static_cast<T>(Param);
-				}
-			}
-		}
-		return Value;
-	}
-
-	/** Value of a graph parameter by name, or Default if the graph has none. */
-	double GetParameter(FName ParameterName, double Default = 0.0) const;
-
-	/** False if the graph declares no such parameter. */
-	bool TryGetParameter(FName ParameterName, double& OutValue) const;
-
 	void Info(const FString& Message) { AddDiagnostic(EMapForgeSeverity::Info, Message); }
 	void Warning(const FString& Message) { AddDiagnostic(EMapForgeSeverity::Warning, Message); }
 	void Error(const FString& Message) { AddDiagnostic(EMapForgeSeverity::Error, Message); }
@@ -138,10 +103,8 @@ private:
 	void SetOutputRaw(FName PinName, EMapForgeDataType Type, TSharedPtr<const FMapForgePinData> Data);
 	void AddDiagnostic(EMapForgeSeverity Severity, const FString& Message);
 
-	const FMapForgeCompiledGraph& Graph;
 	const FMapForgeCompiledNode& NodeData;
 	TArray<TSharedPtr<const FMapForgePinData>>& Slots;
-	TConstArrayView<double> Parameters;
 	FRandomStream Random;
 	int32 Seed = 0;
 	int32 Attempt = 0;

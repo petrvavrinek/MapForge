@@ -9,7 +9,7 @@ sidebar_position: 2
 
 Regions partition the map into tagged polygons. Tags decide what grows where: the theme picks terrain layers and scatter graphs by region tag, and POIs, anchors and routing costs can prefer or avoid regions.
 
-Numeric settings can be bound to a graph parameter, so Map Types and world nodes can override them (see [Parameters and subgraphs](../parameters-and-subgraphs.md)). Distances are in centimetres unless stated.
+Settings can be bound to graph variables, so Map Types and world nodes can override them (see [Variables and subgraphs](../variables-and-subgraphs.md)). Distances are in centimetres unless stated.
 
 ## Voronoi Regions
 

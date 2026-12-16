@@ -9,7 +9,7 @@ sidebar_position: 10
 
 The graph's single output, reusable subgraphs, and editing aids that cost nothing at generation time.
 
-Numeric settings can be bound to a graph parameter, so Map Types and world nodes can override them (see [Parameters and subgraphs](../parameters-and-subgraphs.md)). Distances are in centimetres unless stated.
+Settings can be bound to graph variables, so Map Types and world nodes can override them (see [Variables and subgraphs](../variables-and-subgraphs.md)). Distances are in centimetres unless stated.
 
 ## Layout Output
 
@@ -20,14 +20,14 @@ The graph's single output: collects everything into FMapLayout, sorted by elemen
 
 ## Subgraph
 
-Runs another graph inline. Its pins mirror the Subgraph Input / Subgraph Output nodes of that graph. Inner parameters take the value of a same-named parameter of this graph, else the override list below, else their default. Inner random streams and element ids combine this node's GUID with the inner node GUIDs, so two uses of one subgraph differ.
+Runs another graph inline. Its pins mirror the Subgraph Input / Subgraph Output nodes of that graph. The exposed variables of that graph are settings of this node: override their defaults here, or bind them to variables of this graph. Inner random streams and element ids combine this node's GUID with the inner node GUIDs, so two uses of one subgraph differ.
 
 **Pins:** mirror the Subgraph Input and Subgraph Output nodes of the referenced graph.
 
 | Setting             | Type               | Default | Description                                                                                             |
 | ------------------- | ------------------ | ------- | ------------------------------------------------------------------------------------------------------- |
 | Graph               | Graph              |         | A graph with Subgraph Output nodes. Recursion (a graph that ends up running itself) is a compile error. |
-| Parameter Overrides | array of Parameter |         | Values for inner parameters that this graph does not also declare.                                      |
+| Variable Overrides  | variable values    |         | Values for the graph's exposed variables. Variables without one use their default.                      |
 
 ## Subgraph Input
 
@@ -78,3 +78,15 @@ Outputs the value saved by the Save Cached node with the same cache name. Place 
 Passes its input through unchanged. Created by the graph editor to route links (double-click a link).
 
 **Pins:** one pin of the configured type.
+
+## Values
+
+These nodes compute numbers from graph variables for settings shown as pins (see [Compute values](../variables-and-subgraphs.md#compute-values)). Their inputs are value pins; an unlinked input uses the value typed on the node. Bool, Int and Float convert into each other.
+
+| Node             | Result                                                                                                                                                           |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Get Variable** | The value of a graph variable. Drag a variable from the Variables panel to add one.                                                                              |
+| **Math**         | Combines A and B. *Operation*: Add, Subtract, Multiply, Divide (0 when dividing by 0), Min or Max.                                                               |
+| **Clamp**        | Keeps Value between Min and Max.                                                                                                                                 |
+| **Map Range**    | Maps Value from the range In Min - In Max to Out Min - Out Max, for example an area level of 1-10 to 2-6 camps. *Clamp* keeps the result in the output range.    |
+| **Compare**      | Compares A and B. The result is a Bool.                                                                                                                          |

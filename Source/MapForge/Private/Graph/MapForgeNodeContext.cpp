@@ -4,36 +4,16 @@ FMapForgeNodeContext::FMapForgeNodeContext(
 	const FMapForgeCompiledGraph& InGraph,
 	int32 InNodeIndex,
 	TArray<TSharedPtr<const FMapForgePinData>>& InSlots,
-	TConstArrayView<double> InParameters,
 	int32 InSeed,
 	int32 InAttempt,
 	const std::atomic<bool>* InCancelFlag)
-	: Graph(InGraph)
-	, NodeData(InGraph.Nodes[InNodeIndex])
+	: NodeData(InGraph.Nodes[InNodeIndex])
 	, Slots(InSlots)
-	, Parameters(InParameters)
 	, Random(UE::MapForge::MakeNodeSeed(InSeed, InGraph.Nodes[InNodeIndex].Guid, InAttempt))
 	, Seed(InSeed)
 	, Attempt(InAttempt)
 	, CancelFlag(InCancelFlag)
 {
-}
-
-double FMapForgeNodeContext::GetParameter(FName ParameterName, double Default) const
-{
-	const int32 Index = Graph.FindParameter(ParameterName);
-	return Index != INDEX_NONE ? Parameters[Index] : Default;
-}
-
-bool FMapForgeNodeContext::TryGetParameter(FName ParameterName, double& OutValue) const
-{
-	const int32 Index = Graph.FindParameter(ParameterName);
-	if (Index == INDEX_NONE)
-	{
-		return false;
-	}
-	OutValue = Parameters[Index];
-	return true;
 }
 
 TSharedPtr<const FMapForgePinData> FMapForgeNodeContext::GetInputData(FName PinName) const

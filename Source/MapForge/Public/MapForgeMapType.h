@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
 #include "Graph/MapForgeDiagnostics.h"
+#include "Graph/MapForgeVariables.h"
 
 #include "MapForgeMapType.generated.h"
 
@@ -10,9 +11,10 @@ class UMapForgeAnchorHandlerSet;
 class UMapForgeGraph;
 class UMapForgeRealizer;
 class UMapForgeTheme;
+struct FMapForgeCompiledGraph;
 struct FMapForgePortalSlotInfo;
 
-/** One kind of map: a generation graph, parameter overrides, a realizer stack and a theme. */
+/** One kind of map: a generation graph, values for its variables, a realizer stack and a theme. */
 UCLASS(BlueprintType)
 class MAPFORGE_API UMapForgeMapType : public UPrimaryDataAsset
 {
@@ -22,9 +24,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MapForge|MapType")
 	TObjectPtr<UMapForgeGraph> Graph;
 
-	/** Overrides graph parameters by name. */
+	/** Values for the graph's exposed variables. Variables without one use the graph's default. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MapForge|MapType")
-	TArray<FMapForgeParameter> ParameterOverrides;
+	FMapForgeVariableOverrides VariableOverrides;
 
 	/** Validation retries before generation gives up. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MapForge|MapType", meta = (ClampMin = "1", ClampMax = "64"))
@@ -57,19 +59,21 @@ public:
 
 	// Later: fallback graph used when every attempt fails; not implemented yet.
 
-	/** Portal slots its graph declares (see UMapForgeNode::GetPortalSlots). */
-	void GetPortalSlots(TArray<FMapForgePortalSlotInfo>& OutSlots) const;
+	/** This Map Type's overrides with Extra (e.g. a world node's overrides) on top. */
+	FMapForgeVariableOverrides CombineOverrides(const FMapForgeVariableOverrides& Extra) const;
 
 	/**
-	 * Graph defaults, then this Map Type's overrides, then Extra (e.g. a world node's overrides): the values a generation would see, later entries winning.
+	 * Compiles the graph with this Map Type's values and Extra on top.
+	 * Game thread.
+	 * Null if there is no graph or it has errors.
 	 */
-	TArray<FMapForgeParameter> GetEffectiveParameters(TConstArrayView<FMapForgeParameter> Extra = {}) const;
+	TSharedPtr<const FMapForgeCompiledGraph> Compile(TArray<FMapForgeDiagnostic>& OutDiagnostics, const FMapForgeVariableOverrides& Extra = FMapForgeVariableOverrides()) const;
 
-	/**
-	 * Portal keys a layout of this Map Type has with these extra parameter overrides ("Entry", "MainExit", "Side0"...), sorted.
-	 * Counts come from the slots' count parameters.
-	 */
-	void GetPortalKeys(TConstArrayView<FMapForgeParameter> Extra, TArray<FName>& OutKeys) const;
+	/** Portal slots its graph declares (see UMapForgeNode::GetPortalSlots), with the counts these extra overrides give. */
+	void GetPortalSlots(TArray<FMapForgePortalSlotInfo>& OutSlots, const FMapForgeVariableOverrides& Extra = FMapForgeVariableOverrides()) const;
+
+	/** Portal keys a layout of this Map Type has with these extra overrides ("Entry", "MainExit", "Side0"...), sorted. */
+	void GetPortalKeys(const FMapForgeVariableOverrides& Extra, TArray<FName>& OutKeys) const;
 
 	/**
 	 * Assets a realization of this Map Type may load, for pre-warming: every soft reference reachable from the Map Type through its graph nodes, realizers,

@@ -49,8 +49,8 @@ namespace UE::MapForge::Private
 	class FAttempt
 	{
 	public:
-		FAttempt(const FMapForgeCompiledGraph& InGraph, TConstArrayView<double> InParameters, int32 InSeed, int32 InAttempt, const std::atomic<bool>* InCancelFlag, bool bInCaptureInspectShapes)
-			: Graph(InGraph), Parameters(InParameters), Seed(InSeed), Attempt(InAttempt), CancelFlag(InCancelFlag), bCaptureInspectShapes(bInCaptureInspectShapes)
+		FAttempt(const FMapForgeCompiledGraph& InGraph, int32 InSeed, int32 InAttempt, const std::atomic<bool>* InCancelFlag, bool bInCaptureInspectShapes)
+			: Graph(InGraph), Seed(InSeed), Attempt(InAttempt), CancelFlag(InCancelFlag), bCaptureInspectShapes(bInCaptureInspectShapes)
 		{
 			Slots.SetNum(Graph.NumSlots);
 			Runs.SetNum(Graph.Nodes.Num());
@@ -128,7 +128,7 @@ namespace UE::MapForge::Private
 				return;
 			}
 
-			FMapForgeNodeContext Ctx(Graph, Index, Slots, Parameters, Seed, Attempt, CancelFlag);
+			FMapForgeNodeContext Ctx(Graph, Index, Slots, Seed, Attempt, CancelFlag);
 
 			const double Start = FPlatformTime::Seconds();
 			EMapForgeNodeResult Result;
@@ -187,7 +187,6 @@ namespace UE::MapForge::Private
 		}
 
 		const FMapForgeCompiledGraph& Graph;
-		TConstArrayView<double> Parameters;
 		int32 Seed;
 		int32 Attempt;
 		const std::atomic<bool>* CancelFlag;
@@ -222,7 +221,6 @@ FMapForgeGenerateResult FMapForgeExecutor::Generate(const FMapForgeGenerateReque
 	}
 
 	const FMapForgeCompiledGraph& Graph = *Request.Graph;
-	const TArray<double> Parameters = Graph.ResolveParameters(Request.ParameterOverrides, Result.Diagnostics);
 	const std::atomic<bool>* CancelFlag = Request.CancelFlag.Get();
 	const int32 MaxAttempts = FMath::Max(Request.MaxAttempts, 1);
 
@@ -230,7 +228,7 @@ FMapForgeGenerateResult FMapForgeExecutor::Generate(const FMapForgeGenerateReque
 	{
 		Result.Attempts = Attempt + 1;
 
-		FAttempt Run(Graph, Parameters, Request.Seed, Attempt, CancelFlag, Request.bCaptureInspectShapes);
+		FAttempt Run(Graph, Request.Seed, Attempt, CancelFlag, Request.bCaptureInspectShapes);
 		const EAttemptResult AttemptResult = Run.Run(Request.bParallel);
 
 		Result.NodeTimings.Reset();
@@ -297,21 +295,21 @@ FMapForgeGenerateResult FMapForgeExecutor::Generate(const FMapForgeGenerateReque
 }
 
 FMapForgeSubgraphRun FMapForgeExecutor::RunSubgraph(const FMapForgeCompiledGraph& Graph, TConstArrayView<TSharedPtr<const FMapForgePinData>> Inputs,
-	TConstArrayView<double> Parameters, int32 Seed, int32 Attempt, const std::atomic<bool>* CancelFlag)
+	int32 Seed, int32 Attempt, const std::atomic<bool>* CancelFlag)
 {
 	using namespace UE::MapForge::Private;
 
 	FMapForgeSubgraphRun Out;
-	if (!Graph.bIsSubgraph || Inputs.Num() != Graph.SubgraphInputs.Num() || Parameters.Num() != Graph.Parameters.Num())
+	if (!Graph.bIsSubgraph || Inputs.Num() != Graph.SubgraphInputs.Num())
 	{
 		FMapForgeDiagnostic& D = Out.Diagnostics.AddDefaulted_GetRef();
 		D.Severity = EMapForgeSeverity::Error;
-		D.Message = FString::Printf(TEXT("RunSubgraph: %s is not a subgraph or got mismatched inputs/parameters."), *Graph.GraphName);
+		D.Message = FString::Printf(TEXT("RunSubgraph: %s is not a subgraph or got mismatched inputs."), *Graph.GraphName);
 		return Out;
 	}
 
 	// Nested runs stay on the calling (worker) thread: inner graphs are small, and the order is fixed anyway.
-	FAttempt Run(Graph, Parameters, Seed, Attempt, CancelFlag, /*bCaptureInspectShapes*/ false);
+	FAttempt Run(Graph, Seed, Attempt, CancelFlag, /*bCaptureInspectShapes*/ false);
 	for (int32 Index = 0; Index < Inputs.Num(); ++Index)
 	{
 		Run.SetSlot(Graph.SubgraphInputs[Index].Slot, Inputs[Index]);

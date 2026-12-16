@@ -8,8 +8,10 @@
 #include "Misc/AutomationTest.h"
 #include "Nodes/MapForgeNode_Bounds.h"
 #include "Nodes/MapForgeNode_PoissonPoints.h"
+#include "Nodes/MapForgeNodes_Values.h"
 #include "UObject/Package.h"
 #include "UObject/StrongObjectPtr.h"
+#include "Variables/MapForgeVariableEditing.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -17,7 +19,7 @@ namespace UE::MapForge::EdGraphTests
 {
 	constexpr EAutomationTestFlags TestFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
 
-	/** Everything generation and the editor read: nodes, links (in order), parameters, editor positions. */
+	/** Everything generation and the editor read: nodes, links (in order), variables, editor positions. */
 	FString Describe(const UMapForgeGraph& Graph)
 	{
 		FString Out;
@@ -30,7 +32,7 @@ namespace UE::MapForge::EdGraphTests
 		{
 			Out += FString::Printf(TEXT("L %s.%s -> %s.%s\n"), *Link.FromNode.ToString(), *Link.FromPin.ToString(), *Link.ToNode.ToString(), *Link.ToPin.ToString());
 		}
-		Out += FString::Printf(TEXT("P %d C %d\n"), Graph.Parameters.Num(), Graph.Comments.Num());
+		Out += FString::Printf(TEXT("V %d C %d\n"), Graph.GetVariables().Num(), Graph.Comments.Num());
 		return Out;
 	}
 
@@ -162,6 +164,72 @@ bool FMapForgeEdGraphEditTest::RunTest(const FString& Parameters)
 	Stale.ToNode = FGuid::NewGuid();
 	Stale.ToPin = TEXT("In");
 	TestTrue(TEXT("Dangling link is removed"), EdGraph->SyncToRuntime() && Graph->Links.IsEmpty());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMapForgeEdGraphVariablesTest, "MapForge.Editor.GraphMirror.Variables", UE::MapForge::EdGraphTests::TestFlags)
+bool FMapForgeEdGraphVariablesTest::RunTest(const FString& Parameters)
+{
+	using namespace UE::MapForge::EdGraphTests;
+
+	const TStrongObjectPtr<UMapForgeGraph> Graph(NewObject<UMapForgeGraph>(GetTransientPackage(), NAME_None, RF_Transactional));
+	UMapForgeNode_Bounds* Bounds = CastChecked<UMapForgeNode_Bounds>(Graph->AddNode(UMapForgeNode_Bounds::StaticClass(), TEXT("Bounds")));
+	Bounds->SizeX = 12345.f;
+	const FMapForgeSettingPath SizeX(TEXT("SizeX"));
+	const FMapForgeSettingPath SizeY(TEXT("SizeY"));
+
+	// Promote: a variable with the setting's value, bound to it.
+	const FGuid Promoted = UE::MapForge::Editor::PromoteToVariable(*Bounds, SizeX);
+	const FPropertyBagPropertyDesc* Variable = Graph->FindVariable(Promoted);
+	if (!TestNotNull(TEXT("Promoted variable"), Variable))
+	{
+		return false;
+	}
+	TestEqual(TEXT("Named after the setting"), Variable->Name, FName(TEXT("SizeX")));
+	TestEqual(TEXT("With its value"), Graph->GetVariableDefault(Promoted).ToNumber(), 12345.0);
+	TestTrue(TEXT("Setting is bound"), Bounds->FindBinding(SizeX) && Bounds->FindBinding(SizeX)->Variable == Promoted);
+
+	// Show as Pin, then link a Get node to it through the schema.
+	UE::MapForge::Editor::ShowSettingAsPin(*Bounds, SizeY);
+	const FGuid Label = Graph->AddVariable(TEXT("Label"), EPropertyBagPropertyType::Name);
+	UMapForgeEdGraph* EdGraph = MakeMirror(Graph.Get());
+	const UMapForgeEdGraphSchema* Schema = CastChecked<UMapForgeEdGraphSchema>(EdGraph->GetSchema());
+	UMapForgeEdGraphNode* BoundsNode = EdGraph->FindNodeByGuid(Bounds->GetNodeGuid());
+	UEdGraphPin* ValuePin = BoundsNode ? BoundsNode->FindPin(SizeY.GetPinName(), EGPD_Input) : nullptr;
+	if (!TestNotNull(TEXT("Value pin"), ValuePin))
+	{
+		return false;
+	}
+	auto AddGet = [&](const FGuid& Id)
+	{
+		const UEdGraphNode* Node = UMapForgeEdGraphSchema::MakeGetVariableAction(*Graph, Id)->PerformAction(EdGraph, nullptr, FVector2f(-300.f, 0.f), false);
+		return Node ? Node->FindPin(UMapForgeValueNode::ResultPinName, EGPD_Output) : nullptr;
+	};
+	UEdGraphPin* SizeOut = AddGet(Promoted);
+	UEdGraphPin* LabelOut = AddGet(Label);
+	UEdGraphPin* DomainOut = BoundsNode->FindPin(TEXT("Domain"), EGPD_Output);
+	if (!TestTrue(TEXT("Get nodes have a result pin"), SizeOut && LabelOut && DomainOut))
+	{
+		return false;
+	}
+	TestTrue(TEXT("The pin has the variable's type"), UMapForgeEdGraphSchema::GetPinValueType(SizeOut->PinType) == FMapForgeValueType::FromVariable(*Graph->FindVariable(Promoted)));
+	TestEqual(TEXT("A Name cannot set a size"), Schema->CanCreateConnection(LabelOut, ValuePin).Response, CONNECT_RESPONSE_DISALLOW);
+	TestTrue(TEXT("The variable links to the setting"), Schema->TryCreateConnection(SizeOut, ValuePin));
+	EdGraph->SyncToRuntime();
+	TestEqual(TEXT("The link is in the graph"), Graph->Links.Num(), 1);
+
+	// Rebuilding the mirror from the graph keeps the value pin and its link.
+	EdGraph->RebuildFromRuntime();
+	BoundsNode = EdGraph->FindNodeByGuid(Bounds->GetNodeGuid());
+	ValuePin = BoundsNode->FindPin(SizeY.GetPinName(), EGPD_Input);
+	TestTrue(TEXT("Still linked after a rebuild"), ValuePin && ValuePin->LinkedTo.Num() == 1 && !ValuePin->bOrphanedPin);
+	TestFalse(TEXT("A rebuilt mirror writes back nothing"), EdGraph->SyncToRuntime());
+
+	// Hiding the pin takes its link along.
+	UE::MapForge::Editor::UnbindSetting(*Bounds, SizeY);
+	TestEqual(TEXT("No link is left behind"), Graph->Links.Num(), 0);
+	EdGraph->RebuildFromRuntime();
+	TestNull(TEXT("The pin is gone"), EdGraph->FindNodeByGuid(Bounds->GetNodeGuid())->FindPin(SizeY.GetPinName(), EGPD_Input));
 	return true;
 }
 

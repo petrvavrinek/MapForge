@@ -8,6 +8,7 @@
 #include "Graph/MapForgeNode.h"
 #include "Nodes/MapForgeNodes_Cache.h"
 #include "Nodes/MapForgeNodes_Subgraph.h"
+#include "Nodes/MapForgeNodes_Values.h"
 
 namespace UE::MapForge::Editor::Private
 {
@@ -461,7 +462,8 @@ FName UMapForgeEdGraph::MakeUniqueNodeName(const FString& Base, const UMapForgeN
 
 bool UMapForgeEdGraph::UsesNodeName(const UMapForgeNode& Node)
 {
-	return !Node.IsA<UMapForgeNode_Reroute>() && !Node.IsA<UMapForgeNode_SaveCached>() && !Node.IsA<UMapForgeNode_UseCached>();
+	return !Node.IsA<UMapForgeNode_Reroute>() && !Node.IsA<UMapForgeNode_SaveCached>() && !Node.IsA<UMapForgeNode_UseCached>()
+		&& !Node.IsA<UMapForgeNode_GetVariable>();
 }
 
 FName UMapForgeEdGraph::MakeUniqueCacheName(const FString& Base, const UMapForgeNode* Ignore) const

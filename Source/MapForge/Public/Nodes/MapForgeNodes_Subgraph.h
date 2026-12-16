@@ -11,7 +11,7 @@ class UMapForgeGraph;
 /**
  * Runs another graph inline.
  * Its pins mirror the Subgraph Input / Subgraph Output nodes of that graph.
- * Inner parameters take the value of a same-named parameter of this graph, else the override list below, else their default.
+ * The exposed variables of that graph are settings of this node: override their defaults here, or bind them to variables of this graph.
  * Inner random streams and element ids combine this node's GUID with the inner node GUIDs, so two uses of one subgraph differ.
  */
 UCLASS(meta = (DisplayName = "Subgraph", MapForgeCategory = "Subgraph"))
@@ -24,13 +24,16 @@ public:
 	UPROPERTY(EditAnywhere, Category = "MapForge|Subgraph")
 	TObjectPtr<UMapForgeGraph> Graph;
 
-	/** Values for inner parameters that this graph does not also declare. */
+	/** Values for the graph's exposed variables. Variables without one use their default. */
 	UPROPERTY(EditAnywhere, Category = "MapForge|Subgraph")
-	TArray<FMapForgeParameter> ParameterOverrides;
+	FMapForgeVariableOverrides VariableOverrides;
 
 	virtual void DeclarePins(FMapForgePinDeclarations& Pins) const override;
 	virtual EMapForgeNodeResult Execute(FMapForgeNodeContext& Ctx) const override;
 	virtual const UMapForgeGraph* GetSubgraph() const override;
+	virtual const FMapForgeVariableOverrides* GetSubgraphOverrides() const override { return &VariableOverrides; }
+	/** The variables are bound one by one, never the graph or the whole list. */
+	virtual bool CanBindSetting(FName PropertyName) const override { return PropertyName == SubgraphOverridesName; }
 #if WITH_EDITOR
 	virtual FText GetNodeSubtitle() const override;
 #endif
@@ -58,6 +61,7 @@ public:
 
 	virtual void DeclarePins(FMapForgePinDeclarations& Pins) const override;
 	virtual EMapForgeNodeResult Execute(FMapForgeNodeContext& Ctx) const override;
+	virtual bool CanBindSetting(FName PropertyName) const override { return false; }
 #if WITH_EDITOR
 	virtual FText GetNodeSubtitle() const override;
 #endif
@@ -81,6 +85,7 @@ public:
 
 	virtual void DeclarePins(FMapForgePinDeclarations& Pins) const override;
 	virtual EMapForgeNodeResult Execute(FMapForgeNodeContext& Ctx) const override;
+	virtual bool CanBindSetting(FName PropertyName) const override { return false; }
 #if WITH_EDITOR
 	virtual FText GetNodeSubtitle() const override;
 #endif
@@ -102,4 +107,5 @@ public:
 
 	virtual void DeclarePins(FMapForgePinDeclarations& Pins) const override;
 	virtual EMapForgeNodeResult Execute(FMapForgeNodeContext& Ctx) const override;
+	virtual bool CanBindSetting(FName PropertyName) const override { return false; }
 };

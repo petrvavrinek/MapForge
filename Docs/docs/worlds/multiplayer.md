@@ -5,7 +5,7 @@ sidebar_position: 4
 
 # Multiplayer
 
-MapForge works with listen servers and dedicated servers. The key idea: **layouts are never replicated**. Clients receive only the inputs (map type, seed, parameter overrides, slot) and generate and realize their own copy of each map, in parallel with the server.
+MapForge works with listen servers and dedicated servers. The key idea: **layouts are never replicated**. Clients receive only the inputs (map type, seed, variable overrides, slot) and generate and realize their own copy of each map, in parallel with the server.
 
 ## What runs where
 

@@ -9,7 +9,7 @@ sidebar_position: 8
 
 Two kinds of enclosed maps. **Caves** carve chambers and tunnels out of solid rock as a signed-distance field (`WallSDF`) that the [Cave Walls](../../realization/realizers.md#cave-walls) realizer extrudes. **Room-kit dungeons** first build an abstract room graph (Room Grammar), then fit hand-made [room modules](../../realization/room-kits.md) to it (Place Room Modules).
 
-Numeric settings can be bound to a graph parameter, so Map Types and world nodes can override them (see [Parameters and subgraphs](../parameters-and-subgraphs.md)). Distances are in centimetres unless stated.
+Settings can be bound to graph variables, so Map Types and world nodes can override them (see [Variables and subgraphs](../variables-and-subgraphs.md)). Distances are in centimetres unless stated.
 
 ## Cave Chambers
 

@@ -5,7 +5,7 @@ sidebar_position: 3
 
 # Seeds and determinism
 
-**The same Map Type, parameters and seed always give the same layout**, with the same layout hash, on every machine. Multiplayer depends on this: clients receive only the generation inputs and build each map themselves.
+**The same Map Type, variable values and seed always give the same layout**, with the same layout hash, on every machine. Multiplayer depends on this: clients receive only the generation inputs and build each map themselves.
 
 ## Where seeds come from
 
@@ -25,7 +25,7 @@ sidebar_position: 3
 
 ## What changes existing seeds
 
-Anything that changes the compiled graph changes the **graph version** and usually the maps of existing seeds: node settings, links, parameter defaults, adding or removing nodes, and assets that nodes reference (for example a room kit's modules). A change to the layout code itself does too.
+Anything that changes the compiled graph changes the **graph version** and usually the maps of existing seeds: node settings, links, variable defaults, adding or removing nodes, and assets that nodes reference (for example a room kit's modules). A change to the layout code itself does too.
 
 :::caution
 If your game saves world seeds (for example, a persistent campaign), treat graph changes like a save-format change.

@@ -59,9 +59,10 @@ namespace UE::MapForge::Examples
 			bOk &= Graph.AddLink(From, FromPin, To, ToPin);
 		}
 
-		void Bind(const TCHAR* Node, FName Property, const TCHAR* Parameter, double Default)
+		/** Setting is a property name, or a slot's field like "Slots[2].Count". */
+		void Bind(const TCHAR* Node, FName Setting, const TCHAR* Variable, double Default)
 		{
-			bOk &= Graph.BindParameter(Node, Property, Parameter, Default);
+			bOk &= Graph.BindNumber(Node, Setting.ToString(), Variable, Default);
 		}
 
 		bool bOk = true;
@@ -377,7 +378,7 @@ bool UMapForgeExampleLibrary::BuildForestExampleGraph(UMapForgeGraph* Graph, boo
 	Graph->Modify();
 	Graph->Nodes.Reset();
 	Graph->Links.Reset();
-	Graph->Parameters.Reset();
+	Graph->ResetVariables();
 	Graph->Comments.Reset();
 	FGraphBuilder B(*Graph);
 	FBusLayout Layout(*Graph, B, bEditorLayout);
@@ -407,7 +408,6 @@ bool UMapForgeExampleLibrary::BuildForestExampleGraph(UMapForgeGraph* Graph, boo
 	if (UMapForgeNode_PlacePortals* N = B.Add<UMapForgeNode_PlacePortals>(TEXT("Portals")))
 	{
 		N->MinSpacing = 30000.f;
-		N->Slots[2].CountParameter = TEXT("SideExitCount");
 	}
 	if (UMapForgeNode_AssignRegionTags* N = B.Add<UMapForgeNode_AssignRegionTags>(TEXT("RegionTags")))
 	{
@@ -724,7 +724,7 @@ bool UMapForgeExampleLibrary::BuildForestExampleGraph(UMapForgeGraph* Graph, boo
 	B.Bind(TEXT("River"), GET_MEMBER_NAME_CHECKED(UMapForgeNode_River, Count), TEXT("RiverCount"), 1.0);
 	B.Bind(TEXT("Camps"), GET_MEMBER_NAME_CHECKED(UMapForgeNode_ScatterAnchors, Count), TEXT("CampCount"), 5.0);
 	B.Bind(TEXT("AreaLevel"), GET_MEMBER_NAME_CHECKED(UMapForgeNode_AssignAreaLevel, BaseLevel), TEXT("AreaLevel"), 1.0);
-	Graph->Parameters.Add(FMapForgeParameter(TEXT("SideExitCount"), 1.0)); // Read by the Side portal slot's CountParameter.
+	B.Bind(TEXT("Portals"), TEXT("Slots[2].Count"), TEXT("SideExitCount"), 1.0);
 
 	if (!B.bOk)
 	{
@@ -820,18 +820,18 @@ bool UMapForgeExampleLibrary::BuildExampleWorld(UMapForgeWorldAsset* World, UMap
 	World->Links.Reset();
 	World->SideAreas.Reset();
 
-	auto AddNode = [&](const TCHAR* Id, FVector2D Position, std::initializer_list<FMapForgeParameter> Overrides)
+	auto AddNode = [&](const TCHAR* Id, FVector2D Position, const TMap<FName, double>& Overrides)
 	{
 		FMapForgeWorldNode& Node = World->Nodes.AddDefaulted_GetRef();
 		Node.Id = Id;
 		Node.MapType = MapType;
-		Node.ParameterOverrides = Overrides;
+		Node.VariableOverrides = FMapForgeVariableOverrides::FromNumbers(MapType->Graph, Overrides);
 		Node.EditorPosition = Position;
 	};
-	AddNode(TEXT("Forest"), FVector2D(0.0, 0.0), { FMapForgeParameter(TEXT("AreaLevel"), 1.0) });
-	AddNode(TEXT("DeepForest"), FVector2D(400.0, 0.0), { FMapForgeParameter(TEXT("AreaLevel"), 4.0), FMapForgeParameter(TEXT("CampCount"), 7.0) });
-	AddNode(TEXT("Boss"), FVector2D(800.0, 0.0), { FMapForgeParameter(TEXT("AreaLevel"), 6.0), FMapForgeParameter(TEXT("MapSize"), 70000.0),
-		FMapForgeParameter(TEXT("SideExitCount"), 0.0), FMapForgeParameter(TEXT("RiverCount"), 0.0) });
+	AddNode(TEXT("Forest"), FVector2D(0.0, 0.0), { { TEXT("AreaLevel"), 1.0 } });
+	AddNode(TEXT("DeepForest"), FVector2D(400.0, 0.0), { { TEXT("AreaLevel"), 4.0 }, { TEXT("CampCount"), 7.0 } });
+	AddNode(TEXT("Boss"), FVector2D(800.0, 0.0), { { TEXT("AreaLevel"), 6.0 }, { TEXT("MapSize"), 70000.0 },
+		{ TEXT("SideExitCount"), 0.0 }, { TEXT("RiverCount"), 0.0 } });
 	World->StartNode = TEXT("Forest");
 
 	if (CryptMapType)
@@ -840,7 +840,7 @@ bool UMapForgeExampleLibrary::BuildExampleWorld(UMapForgeWorldAsset* World, UMap
 		FMapForgeWorldNode& Crypt = World->Nodes.AddDefaulted_GetRef();
 		Crypt.Id = TEXT("Crypt");
 		Crypt.MapType = CryptMapType;
-		Crypt.ParameterOverrides = { FMapForgeParameter(TEXT("AreaLevel"), 2.0) };
+		Crypt.VariableOverrides = FMapForgeVariableOverrides::FromNumbers(Crypt.MapType->Graph, { { TEXT("AreaLevel"), 2.0 } });
 		Crypt.EditorPosition = FVector2D(200.0, 200.0);
 
 		FMapForgeWorldLink& ToCrypt = World->Links.AddDefaulted_GetRef();
@@ -883,13 +883,13 @@ bool UMapForgeExampleLibrary::BuildExampleWorld(UMapForgeWorldAsset* World, UMap
 		{
 			// A real cave (BuildCaveExampleGraph); its debug camp markers come from the cave Map Type's handlers.
 			Cave.MapType = CaveMapType;
-			Cave.ParameterOverrides = { FMapForgeParameter(TEXT("SideExitCount"), 0.0), FMapForgeParameter(TEXT("CampCount"), 3.0) };
+			Cave.VariableOverrides = FMapForgeVariableOverrides::FromNumbers(Cave.MapType->Graph, { { TEXT("SideExitCount"), 0.0 }, { TEXT("CampCount"), 3.0 } });
 		}
 		else
 		{
 			Cave.MapType = MapType;
-			Cave.ParameterOverrides = { FMapForgeParameter(TEXT("MapSize"), 60000.0), FMapForgeParameter(TEXT("SideExitCount"), 0.0),
-				FMapForgeParameter(TEXT("CampCount"), 4.0), FMapForgeParameter(TEXT("RiverCount"), 0.0) };
+			Cave.VariableOverrides = FMapForgeVariableOverrides::FromNumbers(Cave.MapType->Graph, { { TEXT("MapSize"), 60000.0 }, { TEXT("SideExitCount"), 0.0 },
+				{ TEXT("CampCount"), 4.0 }, { TEXT("RiverCount"), 0.0 } });
 		}
 	};
 	auto MakePool = [MapType, &AddCave](FMapForgeSideAreaRule& Rule)
@@ -898,8 +898,8 @@ bool UMapForgeExampleLibrary::BuildExampleWorld(UMapForgeWorldAsset* World, UMap
 		FMapForgeSideAreaChoice& Ruin = Rule.Pool.AddDefaulted_GetRef();
 		Ruin.Name = TEXT("Ruin");
 		Ruin.MapType = MapType;
-		Ruin.ParameterOverrides = { FMapForgeParameter(TEXT("MapSize"), 70000.0), FMapForgeParameter(TEXT("SideExitCount"), 0.0),
-			FMapForgeParameter(TEXT("HeightAmplitude"), 500.0), FMapForgeParameter(TEXT("CampCount"), 4.0) };
+		Ruin.VariableOverrides = FMapForgeVariableOverrides::FromNumbers(Ruin.MapType->Graph, { { TEXT("MapSize"), 70000.0 }, { TEXT("SideExitCount"), 0.0 },
+			{ TEXT("HeightAmplitude"), 500.0 }, { TEXT("CampCount"), 4.0 } });
 		Ruin.Weight = 0.5f;
 	};
 	FMapForgeSideAreaRules& ForestSides = World->SideAreas.AddDefaulted_GetRef();
@@ -948,7 +948,7 @@ bool UMapForgeExampleLibrary::BuildTravelExampleGraph(UMapForgeGraph* Graph, boo
 	Graph->Modify();
 	Graph->Nodes.Reset();
 	Graph->Links.Reset();
-	Graph->Parameters.Reset();
+	Graph->ResetVariables();
 	Graph->Comments.Reset();
 	FGraphBuilder B(*Graph);
 	FBusLayout Layout(*Graph, B, bEditorLayout);
@@ -981,7 +981,6 @@ bool UMapForgeExampleLibrary::BuildTravelExampleGraph(UMapForgeGraph* Graph, boo
 	{
 		N->MinSpacing = 1400.f;
 		N->BoundaryInset = 350.f;
-		N->Slots[2].CountParameter = TEXT("SideExitCount");
 	}
 	if (UMapForgeNode_FlattenFootprints* N = B.Add<UMapForgeNode_FlattenFootprints>(TEXT("Pads")))
 	{
@@ -1059,7 +1058,7 @@ bool UMapForgeExampleLibrary::BuildTravelExampleGraph(UMapForgeGraph* Graph, boo
 	B.Bind(TEXT("Bounds"), GET_MEMBER_NAME_CHECKED(UMapForgeNode_Bounds, SizeY), TEXT("MapSize"), 5500.0);
 	B.Bind(TEXT("Height"), GET_MEMBER_NAME_CHECKED(UMapForgeNode_NoiseHeight, Amplitude), TEXT("HeightAmplitude"), 60.0);
 	B.Bind(TEXT("Camps"), GET_MEMBER_NAME_CHECKED(UMapForgeNode_ScatterAnchors, Count), TEXT("CampCount"), 2.0);
-	Graph->Parameters.Add(FMapForgeParameter(TEXT("SideExitCount"), 0.0)); // Read by the Side portal slot's CountParameter.
+	B.Bind(TEXT("Portals"), TEXT("Slots[2].Count"), TEXT("SideExitCount"), 0.0);
 
 	if (!B.bOk)
 	{
@@ -1080,19 +1079,19 @@ bool UMapForgeExampleLibrary::BuildTravelExampleWorld(UMapForgeWorldAsset* World
 	World->Links.Reset();
 	World->SideAreas.Reset();
 
-	auto AddNode = [&](const TCHAR* Id, FVector2D Position, std::initializer_list<FMapForgeParameter> Overrides)
+	auto AddNode = [&](const TCHAR* Id, FVector2D Position, const TMap<FName, double>& Overrides)
 	{
 		FMapForgeWorldNode& Node = World->Nodes.AddDefaulted_GetRef();
 		Node.Id = Id;
 		Node.MapType = MapType;
-		Node.ParameterOverrides = Overrides;
+		Node.VariableOverrides = FMapForgeVariableOverrides::FromNumbers(MapType->Graph, Overrides);
 		Node.EditorPosition = Position;
 	};
 	// Each map a little different: size, bumpiness, number of camps.
-	AddNode(TEXT("Hub"), FVector2D(0.0, 0.0), { FMapForgeParameter(TEXT("SideExitCount"), 2.0), FMapForgeParameter(TEXT("MapSize"), 6000.0) });
-	AddNode(TEXT("Meadow"), FVector2D(400.0, -250.0), { FMapForgeParameter(TEXT("HeightAmplitude"), 30.0) });
-	AddNode(TEXT("Grove"), FVector2D(400.0, 0.0), { FMapForgeParameter(TEXT("HeightAmplitude"), 120.0), FMapForgeParameter(TEXT("CampCount"), 3.0) });
-	AddNode(TEXT("Arena"), FVector2D(400.0, 250.0), { FMapForgeParameter(TEXT("HeightAmplitude"), 0.0), FMapForgeParameter(TEXT("MapSize"), 5000.0) });
+	AddNode(TEXT("Hub"), FVector2D(0.0, 0.0), { { TEXT("SideExitCount"), 2.0 }, { TEXT("MapSize"), 6000.0 } });
+	AddNode(TEXT("Meadow"), FVector2D(400.0, -250.0), { { TEXT("HeightAmplitude"), 30.0 } });
+	AddNode(TEXT("Grove"), FVector2D(400.0, 0.0), { { TEXT("HeightAmplitude"), 120.0 }, { TEXT("CampCount"), 3.0 } });
+	AddNode(TEXT("Arena"), FVector2D(400.0, 250.0), { { TEXT("HeightAmplitude"), 0.0 }, { TEXT("MapSize"), 5000.0 } });
 	World->StartNode = TEXT("Hub");
 
 	auto AddLink = [&](const TCHAR* From, const TCHAR* FromPortal, const TCHAR* To, const TCHAR* ToPortal, EMapForgeTravelPolicy Policy) -> FMapForgeWorldLink&
@@ -1123,7 +1122,7 @@ bool UMapForgeExampleLibrary::BuildTravelExampleWorld(UMapForgeWorldAsset* World
 	FMapForgeSideAreaChoice& Hollow = Rule.Pool.AddDefaulted_GetRef();
 	Hollow.Name = TEXT("Hollow");
 	Hollow.MapType = MapType;
-	Hollow.ParameterOverrides = { FMapForgeParameter(TEXT("MapSize"), 5000.0), FMapForgeParameter(TEXT("HeightAmplitude"), 180.0) };
+	Hollow.VariableOverrides = FMapForgeVariableOverrides::FromNumbers(Hollow.MapType->Graph, { { TEXT("MapSize"), 5000.0 }, { TEXT("HeightAmplitude"), 180.0 } });
 
 	TArray<FString> Errors;
 	TArray<FString> Warnings;
@@ -1171,7 +1170,7 @@ bool UMapForgeExampleLibrary::BuildCaveExampleGraph(UMapForgeGraph* Graph, bool 
 	Graph->Modify();
 	Graph->Nodes.Reset();
 	Graph->Links.Reset();
-	Graph->Parameters.Reset();
+	Graph->ResetVariables();
 	Graph->Comments.Reset();
 	FGraphBuilder B(*Graph);
 	FBusLayout Layout(*Graph, B, bEditorLayout);
@@ -1203,8 +1202,6 @@ bool UMapForgeExampleLibrary::BuildCaveExampleGraph(UMapForgeGraph* Graph, bool 
 			Slot.Placement = EMapForgePortalPlacement::Wall;
 			Slot.Kind = Tag::Portal_CaveMouth;
 		}
-		N->Slots[1].CountParameter = TEXT("MainExitCount");
-		N->Slots[2].CountParameter = TEXT("SideExitCount");
 	}
 	if (UMapForgeNode_PlacePOIs* N = B.Add<UMapForgeNode_PlacePOIs>(TEXT("POIs")))
 	{
@@ -1387,8 +1384,8 @@ bool UMapForgeExampleLibrary::BuildCaveExampleGraph(UMapForgeGraph* Graph, bool 
 	B.Bind(TEXT("Camps"), GET_MEMBER_NAME_CHECKED(UMapForgeNode_ScatterAnchors, Count), TEXT("CampCount"), 3.0);
 	B.Bind(TEXT("AreaLevel"), GET_MEMBER_NAME_CHECKED(UMapForgeNode_AssignAreaLevel, BaseLevel), TEXT("AreaLevel"), 1.0);
 	B.Bind(TEXT("Height"), GET_MEMBER_NAME_CHECKED(UMapForgeNode_NoiseHeight, Amplitude), TEXT("HeightAmplitude"), 120.0);
-	Graph->Parameters.Add(FMapForgeParameter(TEXT("MainExitCount"), 0.0)); // Read by the MainExit slot's CountParameter.
-	Graph->Parameters.Add(FMapForgeParameter(TEXT("SideExitCount"), 0.0));  // Read by the Side slot's CountParameter.
+	B.Bind(TEXT("Portals"), TEXT("Slots[1].Count"), TEXT("MainExitCount"), 0.0);
+	B.Bind(TEXT("Portals"), TEXT("Slots[2].Count"), TEXT("SideExitCount"), 0.0);
 
 	if (!B.bOk)
 	{
@@ -1618,7 +1615,7 @@ bool UMapForgeExampleLibrary::BuildCryptExampleGraph(UMapForgeGraph* Graph, UMap
 	Graph->Modify();
 	Graph->Nodes.Reset();
 	Graph->Links.Reset();
-	Graph->Parameters.Reset();
+	Graph->ResetVariables();
 	Graph->Comments.Reset();
 	FGraphBuilder B(*Graph);
 	FBusLayout Layout(*Graph, B, bEditorLayout);

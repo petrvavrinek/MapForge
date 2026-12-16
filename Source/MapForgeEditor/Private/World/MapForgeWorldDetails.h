@@ -8,7 +8,7 @@ class UMapForgeWorldAsset;
 
 /**
  * Details customizations of the map network editor (instanced on its details views only).
- * Name fields that must match something elsewhere (node ids, portal keys, portal slots, graph parameters) keep their text box and get a dropdown of the values
+ * Name fields that must match something elsewhere (node ids, portal keys, portal slots) keep their text box and get a dropdown of the values
  * that exist, with a warning icon when the typed value matches none of them.
  */
 namespace UE::MapForge::Editor
@@ -24,7 +24,7 @@ namespace UE::MapForge::Editor
 		TWeakObjectPtr<UMapForgeWorldAsset> Asset;
 	};
 
-	/** Side-area rule: a summary header; portal slot, count parameter and arrival portal from dropdowns. */
+	/** Side-area rule: a summary header; portal slot and arrival portal from dropdowns. */
 	class FSideAreaRuleCustomization : public IPropertyTypeCustomization
 	{
 	public:
@@ -32,11 +32,4 @@ namespace UE::MapForge::Editor
 		virtual void CustomizeChildren(TSharedRef<IPropertyHandle> Handle, IDetailChildrenBuilder& Children, IPropertyTypeCustomizationUtils& Utils) override;
 	};
 
-	/** Parameter override: one row, name (dropdown of the owner's Map Type parameters) and value. */
-	class FParameterOverrideCustomization : public IPropertyTypeCustomization
-	{
-	public:
-		virtual void CustomizeHeader(TSharedRef<IPropertyHandle> Handle, FDetailWidgetRow& Row, IPropertyTypeCustomizationUtils& Utils) override;
-		virtual void CustomizeChildren(TSharedRef<IPropertyHandle> Handle, IDetailChildrenBuilder& Children, IPropertyTypeCustomizationUtils& Utils) override {}
-	};
 }

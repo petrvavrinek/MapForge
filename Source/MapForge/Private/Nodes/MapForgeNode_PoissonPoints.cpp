@@ -17,10 +17,10 @@ EMapForgeNodeResult UMapForgeNode_PoissonPoints::Execute(FMapForgeNodeContext& C
 		return EMapForgeNodeResult::Error;
 	}
 
-	const double Radius = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MinDistance), MinDistance), 100.0);
-	const int32 MaxCount = FMath::Max(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MaxPoints), MaxPoints), 1);
-	const int32 Attempts = FMath::Clamp(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, AttemptsPerPoint), AttemptsPerPoint), 1, 100);
-	const bool bInsideOnly = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, bInsideBoundaryOnly), bInsideBoundaryOnly);
+	const double Radius = FMath::Max<double>(MinDistance, 100.0);
+	const int32 MaxCount = FMath::Max(MaxPoints, 1);
+	const int32 Attempts = FMath::Clamp(AttemptsPerPoint, 1, 100);
+	const bool bInsideOnly = bInsideBoundaryOnly;
 
 	const FBox2D Rect = Domain->Bounds;
 	const FVector2D Extent = Rect.GetSize();

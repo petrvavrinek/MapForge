@@ -28,6 +28,10 @@ struct MAPFORGE_API FMapForgePortalSlot
 
 	FMapForgePortalSlot();
 
+	/** Identifies the slot for bindings, whatever its position in the list. */
+	UPROPERTY()
+	FGuid ElementId;
+
 	/** Slot key. With Count > 1 the portals are named Key0, Key1... */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|Portal")
 	FName Key = TEXT("Entry");
@@ -38,12 +42,9 @@ struct MAPFORGE_API FMapForgePortalSlot
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|Portal")
 	EMapForgePortalPlacement Placement = EMapForgePortalPlacement::Boundary;
 
+	/** Bind this to an exposed variable for slots that side areas of a World asset use: they write their rolled count to it. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|Portal", meta = (ClampMin = "0"))
 	int32 Count = 1;
-
-	/** Optional graph parameter that overrides Count (e.g. "SideExitCount"). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|Portal")
-	FName CountParameter;
 
 	/** Region placement: allowed region tags (empty = any region inside the boundary). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|Portal")
@@ -96,18 +97,19 @@ struct MAPFORGE_API FMapForgePOIRule
 
 	FMapForgePOIRule();
 
+	/** Identifies the rule for bindings, whatever its position in the list. */
+	UPROPERTY()
+	FGuid ElementId;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|POI", meta = (Categories = "MapForge.POI"))
 	FGameplayTag Type;
 
+	/** Fewer than this fails validation. For an exact count bind Count Min and Count Max to the same variable. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|POI", meta = (ClampMin = "0"))
 	int32 CountMin = 1;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|POI", meta = (ClampMin = "0"))
 	int32 CountMax = 2;
-
-	/** Optional graph parameter that overrides both CountMin and CountMax. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|POI")
-	FName CountParameter;
 
 	/** Circular footprint radius, cm (flattening + exclusion). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|POI", meta = (ClampMin = "100"))

@@ -9,7 +9,7 @@ sidebar_position: 1
 
 Every graph starts with a **domain**: the map's extent and its organic playable boundary. Sampling nodes scatter and filter points inside it; the points usually become region sites, cave chambers or candidates for later nodes.
 
-Numeric settings can be bound to a graph parameter, so Map Types and world nodes can override them (see [Parameters and subgraphs](../parameters-and-subgraphs.md)). Distances are in centimetres unless stated.
+Settings can be bound to graph variables, so Map Types and world nodes can override them (see [Variables and subgraphs](../variables-and-subgraphs.md)). Distances are in centimetres unless stated.
 
 ## Bounds
 

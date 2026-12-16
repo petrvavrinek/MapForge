@@ -14,7 +14,7 @@ Double-click a Generation Graph asset (`MFG_`) to open the MapForge graph editor
 | **Graph**            | The node graph. Pins and links are coloured by [data type](../concepts/layout.md#pin-data-types). |
 | **Palette**          | Every node, grouped by category. Drag into the graph, or right-click the canvas to search.        |
 | **Details**          | Settings of the selected node (or the graph, when nothing is selected).                           |
-| **Graph Parameters** | The parameters the graph exposes. See [Parameters and subgraphs](parameters-and-subgraphs.md).    |
+| **Variables**        | The graph's variables. See [Variables and subgraphs](variables-and-subgraphs.md).                 |
 | **Preview**          | A 3D preview of the graph's output, with its own preview settings.                                |
 | **Compiler Results** | Errors and warnings from the last compile. Click one to jump to its node.                         |
 
@@ -30,7 +30,7 @@ Double-click a Generation Graph asset (`MFG_`) to open the MapForge graph editor
 
 ## Compile, inspect, iterate
 
-**Compile** checks the graph: pin type mismatches, unconnected required inputs, too many links on a single-link input, unique node names and cache names, exactly one Layout Output, subgraphs without outputs, and subgraph recursion. Saving compiles too. Diagnostics appear on the nodes and in Compiler Results.
+**Compile** checks the graph: pin type mismatches, variable bindings whose type does not fit, unconnected required inputs, too many links on a single-link input, unique node names and cache names, exactly one Layout Output, subgraphs without outputs, and subgraph recursion. Saving compiles too. Diagnostics appear on the nodes and in Compiler Results.
 
 **Select a node** to inspect its output: the preview draws that node's data (its points, regions, paths or mask) together with the node's run time and output size. The graph editor and the preview actors in the open level stay in sync, so you can tune a node and watch the level preview update.
 
@@ -49,6 +49,10 @@ graph = unreal.load_asset("/Game/Maps/MFG_MyForest")
 graph.add_node(unreal.load_class(None, "/Script/MapForge.MapForgeNode_Bounds"), "Bounds")
 graph.add_node(unreal.load_class(None, "/Script/MapForge.MapForgeNode_PoissonPoints"), "Poisson")
 graph.add_link("Bounds", "Domain", "Poisson", "Domain")
-graph.bind_parameter("Bounds", "SizeX", "MapSizeX", 50000.0)
+graph.bind_number("Bounds", "SizeX", "MapSizeX", 50000.0)  # adds the exposed variable MapSizeX
 graph.validate()  # compiles and logs the result
 ```
+
+`bind_number` is for numeric settings. For other types, add the variable first with `add_variable_by_type_name("Biome", "GameplayTag", "")` and bind it with `bind_variable(node, setting, variable)`. Fields of list entries are written as `"Slots[2].Count"`.
+
+`unreal.MapForgeVariableLibrary.set_number_override` and `set_text_override` set overrides for a Map Type or a world node.

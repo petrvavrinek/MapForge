@@ -41,8 +41,8 @@ EMapForgeNodeResult UMapForgeNode_JitterPoints::Execute(FMapForgeNodeContext& Ct
 		return EMapForgeNodeResult::Error;
 	}
 
-	const double Max = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Amount), Amount), 0.0);
-	const bool bKeepInside = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, bKeepInsideBoundary), bKeepInsideBoundary) && Domain.IsValid();
+	const double Max = FMath::Max<double>(Amount, 0.0);
+	const bool bKeepInside = bKeepInsideBoundary && Domain.IsValid();
 
 	TSharedRef<FMapForgePointsData> Out = MakeShared<FMapForgePointsData>(*In);
 	FRandomStream& Random = Ctx.GetRandom();
@@ -89,10 +89,10 @@ EMapForgeNodeResult UMapForgeNode_FilterPoints::Execute(FMapForgeNodeContext& Ct
 		return EMapForgeNodeResult::Error;
 	}
 
-	const bool bInside = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, bInsideBoundaryOnly), bInsideBoundaryOnly);
-	const double MinBoundary = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MinDistanceFromBoundary), MinDistanceFromBoundary);
-	const double Lo = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MaskMin), MaskMin);
-	const double Hi = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MaskMax), MaskMax);
+	const bool bInside = bInsideBoundaryOnly;
+	const double MinBoundary = MinDistanceFromBoundary;
+	const double Lo = MaskMin;
+	const double Hi = MaskMax;
 
 	TOptional<NodeUtil::FRegionLookup> Lookup;
 	if (Regions)
@@ -160,9 +160,9 @@ EMapForgeNodeResult UMapForgeNode_SelectN::Execute(FMapForgeNodeContext& Ctx) co
 		return EMapForgeNodeResult::Error;
 	}
 
-	const int32 N = FMath::Max(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Count), Count), 0);
-	const bool bWeighted = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, bUseWeights), bUseWeights);
-	const double Spacing = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MinSpacing), MinSpacing);
+	const int32 N = FMath::Max(Count, 0);
+	const bool bWeighted = bUseWeights;
+	const double Spacing = MinSpacing;
 
 	// Weighted sampling without replacement (Efraimidis-Spirakis): smallest -ln(u) / w first.
 	FRandomStream& Random = Ctx.GetRandom();

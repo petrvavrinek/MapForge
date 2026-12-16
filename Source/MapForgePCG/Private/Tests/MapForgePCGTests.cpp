@@ -1,4 +1,4 @@
-﻿#include "Async/TaskGraphInterfaces.h"
+#include "Async/TaskGraphInterfaces.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
@@ -62,14 +62,13 @@ namespace UE::MapForge::PCGTests
 	{
 		TArray<FMapForgeDiagnostic> Diagnostics;
 		FMapForgeGenerateRequest Request;
-		Request.Graph = MapType.Graph ? MapType.Graph->Compile(Diagnostics) : nullptr;
+		Request.Graph = MapType.Compile(Diagnostics);
 		if (!Request.Graph)
 		{
 			return nullptr;
 		}
 		Request.Seed = Seed;
 		Request.MapTypeId = MapType.GetMapTypeId();
-		Request.ParameterOverrides = MapType.ParameterOverrides;
 		Request.MaxAttempts = MapType.MaxAttempts;
 		return MakeShared<FMapForgeGenerateResult>(FMapForgeExecutor::Generate(Request));
 	}

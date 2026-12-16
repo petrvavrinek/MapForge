@@ -243,15 +243,15 @@ EMapForgeNodeResult UMapForgeNode_CaveChambers::Execute(FMapForgeNodeContext& Ct
 		return EMapForgeNodeResult::Error;
 	}
 
-	const double Cell = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, CellSize), CellSize), 25.0);
-	const double RMin = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, RadiusMin), RadiusMin), 100.0);
-	const double RMax = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, RadiusMax), RadiusMax), RMin);
-	const int32 LMin = FMath::Clamp(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, LobesMin), LobesMin), 0, 12);
-	const int32 LMax = FMath::Clamp(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, LobesMax), LobesMax), LMin, 12);
-	const double Noise = FMath::Clamp<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, NoiseAmount), NoiseAmount), 0.0, 1.0);
-	const double Frequency = 1.0 / FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, NoiseWavelength), NoiseWavelength), 100.0);
-	const int32 Passes = FMath::Clamp(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, SmoothingPasses), SmoothingPasses), 0, 8);
-	const double Margin = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, EdgeMargin), EdgeMargin), 0.0);
+	const double Cell = FMath::Max<double>(CellSize, 25.0);
+	const double RMin = FMath::Max<double>(RadiusMin, 100.0);
+	const double RMax = FMath::Max<double>(RadiusMax, RMin);
+	const int32 LMin = FMath::Clamp(LobesMin, 0, 12);
+	const int32 LMax = FMath::Clamp(LobesMax, LMin, 12);
+	const double Noise = FMath::Clamp<double>(NoiseAmount, 0.0, 1.0);
+	const double Frequency = 1.0 / FMath::Max<double>(NoiseWavelength, 100.0);
+	const int32 Passes = FMath::Clamp(SmoothingPasses, 0, 8);
+	const double Margin = FMath::Max<double>(EdgeMargin, 0.0);
 
 	const FMapForgeGrid Grid = FMapForgeGrid::FromBounds(Domain->Bounds, Cell);
 	if (int64(Grid.SizeX) * Grid.SizeY > MaxGridSamples)
@@ -490,17 +490,17 @@ EMapForgeNodeResult UMapForgeNode_Tunnels::Execute(FMapForgeNodeContext& Ctx) co
 		return EMapForgeNodeResult::Error;
 	}
 
-	const double WMin = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, WidthMin), WidthMin), 100.0);
-	const double WMax = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, WidthMax), WidthMax), WMin);
-	const double WidthFrequency = 1.0 / FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, WidthWavelength), WidthWavelength), 100.0);
-	const double RouteCell = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, RouteCellSize), RouteCellSize), 50.0);
-	const double Rock = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, RockCost), RockCost), 0.0);
-	const double Wander = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, WanderCost), WanderCost), 0.0);
-	const double WanderFrequency = 1.0 / FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, WanderWavelength), WanderWavelength), 100.0);
-	const int32 Passes = FMath::Clamp(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, SmoothingPasses), SmoothingPasses), 0, 6);
-	const double Margin = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, EdgeMargin), EdgeMargin), 0.0);
-	const bool bPockets = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, bConnectPockets), bConnectPockets);
-	const double MinPocketCm2 = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MinPocketArea), MinPocketArea), 0.0) * 1e4;
+	const double WMin = FMath::Max<double>(WidthMin, 100.0);
+	const double WMax = FMath::Max<double>(WidthMax, WMin);
+	const double WidthFrequency = 1.0 / FMath::Max<double>(WidthWavelength, 100.0);
+	const double RouteCell = FMath::Max<double>(RouteCellSize, 50.0);
+	const double Rock = FMath::Max<double>(RockCost, 0.0);
+	const double Wander = FMath::Max<double>(WanderCost, 0.0);
+	const double WanderFrequency = 1.0 / FMath::Max<double>(WanderWavelength, 100.0);
+	const int32 Passes = FMath::Clamp(SmoothingPasses, 0, 6);
+	const double Margin = FMath::Max<double>(EdgeMargin, 0.0);
+	const bool bPockets = bConnectPockets;
+	const double MinPocketCm2 = FMath::Max<double>(MinPocketArea, 0.0) * 1e4;
 
 	FRandomStream& Random = Ctx.GetRandom();
 	const uint32 WanderSeed = Random.GetUnsignedInt();
@@ -752,13 +752,13 @@ EMapForgeNodeResult UMapForgeNode_CaveLightAnchors::Execute(FMapForgeNodeContext
 		return EMapForgeNodeResult::Error;
 	}
 
-	const double Space = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Spacing), Spacing), 100.0);
-	const double DMin = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, WallDistanceMin), WallDistanceMin), 0.0);
-	const double DMax = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, WallDistanceMax), WallDistanceMax), DMin);
-	const float Rad = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, LightRadius), LightRadius);
-	const double POIGap = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MinDistanceFromPOIs), MinDistanceFromPOIs);
-	const int32 Cap = FMath::Max(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MaxLights), MaxLights), 0);
-	const bool bPortals = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, bLightPortals), bLightPortals);
+	const double Space = FMath::Max<double>(Spacing, 100.0);
+	const double DMin = FMath::Max<double>(WallDistanceMin, 0.0);
+	const double DMax = FMath::Max<double>(WallDistanceMax, DMin);
+	const float Rad = LightRadius;
+	const double POIGap = MinDistanceFromPOIs;
+	const int32 Cap = FMath::Max(MaxLights, 0);
+	const bool bPortals = bLightPortals;
 
 	TSharedRef<FMapForgeAnchorsData> Out = MakeShared<FMapForgeAnchorsData>();
 	auto Add = [&](const FVector2D& P, const FVector2D& Facing)

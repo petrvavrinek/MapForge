@@ -6,6 +6,7 @@
 #include "Layout/MapForgeLayoutHash.h"
 #include "MapForgeGameplayTags.h"
 #include "Misc/AutomationTest.h"
+#include "Tests/MapForgeTestValues.h"
 #include "Components/DynamicMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -57,12 +58,11 @@ namespace UE::MapForge::CaveTests
 	FMapForgeGenerateResult RunCave(const TSharedPtr<const FMapForgeCompiledGraph>& Compiled, int32 Seed, bool bParallel, int32 SideExits = 0)
 	{
 		FMapForgeGenerateRequest Request;
-		Request.Graph = Compiled;
+		Request.Graph = Tests::WithValues(Compiled, { { TEXT("SideExitCount"), double(SideExits) } });
 		Request.Seed = Seed;
 		Request.MapTypeId = TEXT("CaveTest");
 		Request.bParallel = bParallel;
 		Request.MaxAttempts = 8;
-		Request.ParameterOverrides.Add(FMapForgeParameter(TEXT("SideExitCount"), double(SideExits)));
 		return FMapForgeExecutor::Generate(Request);
 	}
 
@@ -646,23 +646,22 @@ bool FMapForgeCaveSideAreaTest::RunTest(const FString& Parameters)
 		// Both ends exist in the generated layouts.
 		const FMapForgeRolledNode* Forest = Rolled.FindNode(TEXT("Forest"));
 		FMapForgeGenerateRequest ForestRequest;
-		ForestRequest.Graph = ForestCompiled;
+		TArray<FMapForgeDiagnostic> ApplyDiagnostics;
+		ForestRequest.Graph = UE::MapForge::Tests::WithValues(FMapForgeCompiler::ApplyOverrides(ForestCompiled.ToSharedRef(), Forest->VariableOverrides, ApplyDiagnostics),
+			{ { TEXT("SideExitCount"), 1.0 }, { TEXT("MapSize"), 60000.0 } }); // Smaller than the default 1 km: faster.
 		ForestRequest.Seed = Forest->Seed;
 		ForestRequest.MapTypeId = TEXT("ForestTest");
 		ForestRequest.MaxAttempts = 8;
-		ForestRequest.ParameterOverrides = Forest->ParameterOverrides;
-		ForestRequest.ParameterOverrides.Add(FMapForgeParameter(TEXT("MapSize"), 60000.0)); // Smaller than the default 1 km: faster.
 		const FMapForgeGenerateResult ForestResult = FMapForgeExecutor::Generate(ForestRequest);
 		if (TestTrue(TEXT("The Forest generates"), ForestResult.IsSuccess()))
 		{
 			TestNotNull(TEXT("The Forest has its Side portal"), NodeUtil::FindPortal(ForestResult.Layout.Portals, TEXT("Side")));
 		}
 		FMapForgeGenerateRequest CaveRequest;
-		CaveRequest.Graph = CaveCompiled;
+		CaveRequest.Graph = FMapForgeCompiler::ApplyOverrides(CaveCompiled.ToSharedRef(), Cave.VariableOverrides, ApplyDiagnostics);
 		CaveRequest.Seed = Cave.Seed;
 		CaveRequest.MapTypeId = TEXT("CaveTest");
 		CaveRequest.MaxAttempts = 8;
-		CaveRequest.ParameterOverrides = Cave.ParameterOverrides;
 		const FMapForgeGenerateResult CaveResult = FMapForgeExecutor::Generate(CaveRequest);
 		if (TestTrue(TEXT("The cave generates"), CaveResult.IsSuccess()))
 		{

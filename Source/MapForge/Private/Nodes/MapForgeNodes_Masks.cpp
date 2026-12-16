@@ -118,9 +118,9 @@ EMapForgeNodeResult UMapForgeNode_DistanceTo::Execute(FMapForgeNodeContext& Ctx)
 	const TSharedPtr<const FMapForgePortalsData> Portals = Ctx.GetInput<FMapForgePortalsData>(TEXT("Portals"));
 	const TSharedPtr<const FMapForgeRegionsData> Regions = Ctx.GetInput<FMapForgeRegionsData>(TEXT("Regions"));
 
-	const double Cell = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, CellSize), CellSize), 25.0);
-	const double MaxDist = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MaxDistance), MaxDistance), 1.0);
-	const bool bNorm = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, bNormalize), bNormalize);
+	const double Cell = FMath::Max<double>(CellSize, 25.0);
+	const double MaxDist = FMath::Max<double>(MaxDistance, 1.0);
+	const bool bNorm = bNormalize;
 
 	const FMapForgeGrid Grid = FMapForgeGrid::FromBounds(Domain->Bounds, Cell);
 	TArray<uint8> Seeds;
@@ -156,7 +156,7 @@ EMapForgeNodeResult UMapForgeNode_SlopeMask::Execute(FMapForgeNodeContext& Ctx) 
 		Ctx.Error(TEXT("Missing or empty HeightField."));
 		return EMapForgeNodeResult::Error;
 	}
-	const double Range = FMath::Clamp<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, RangeDegrees), RangeDegrees), 1.0, 90.0);
+	const double Range = FMath::Clamp<double>(RangeDegrees, 1.0, 90.0);
 
 	const FMapForgeGrid Grid = FMapForgeGrid::FromHeightField(In->HeightField);
 	TArray<float> Heights;
@@ -198,12 +198,12 @@ EMapForgeNodeResult UMapForgeNode_NoiseMask::Execute(FMapForgeNodeContext& Ctx) 
 		Ctx.Error(TEXT("Missing or empty Domain."));
 		return EMapForgeNodeResult::Error;
 	}
-	const double Cell = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, CellSize), CellSize), 25.0);
-	const double Frequency = 1.0 / FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Wavelength), Wavelength), 100.0);
-	const double C = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Contrast), Contrast);
-	const double B = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Bias), Bias);
+	const double Cell = FMath::Max<double>(CellSize, 25.0);
+	const double Frequency = 1.0 / FMath::Max<double>(Wavelength, 100.0);
+	const double C = Contrast;
+	const double B = Bias;
 	Noise::FFbmSettings Fbm;
-	Fbm.Octaves = FMath::Clamp(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Octaves), Octaves), 1, 8);
+	Fbm.Octaves = FMath::Clamp(Octaves, 1, 8);
 
 	const FMapForgeGrid Grid = FMapForgeGrid::FromBounds(Domain->Bounds, Cell);
 	const uint32 Seed = Ctx.GetRandom().GetUnsignedInt();
@@ -304,9 +304,9 @@ EMapForgeNodeResult UMapForgeNode_ExclusionMask::Execute(FMapForgeNodeContext& C
 	}
 	const TSharedPtr<const FMapForgePOIsData> POIs = Ctx.GetInput<FMapForgePOIsData>(TEXT("POIs"));
 	const TSharedPtr<const FMapForgePortalsData> Portals = Ctx.GetInput<FMapForgePortalsData>(TEXT("Portals"));
-	const double Cell = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, CellSize), CellSize), 25.0);
-	const double M = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Margin), Margin);
-	const double F = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Falloff), Falloff);
+	const double Cell = FMath::Max<double>(CellSize, 25.0);
+	const double M = Margin;
+	const double F = Falloff;
 
 	const FMapForgeGrid Grid = FMapForgeGrid::FromBounds(Domain->Bounds, Cell);
 	TArray<uint8> Seeds;

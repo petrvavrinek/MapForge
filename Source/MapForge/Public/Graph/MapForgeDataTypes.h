@@ -30,7 +30,9 @@ enum class EMapForgeDataType : uint8
 	/** Dungeon room-kit placement. */
 	RoomGraph,
 	/** The final aggregate. */
-	Layout
+	Layout,
+	/** A setting's value (value pins), known before generation starts. The type is in FMapForgePinDesc::ValueType. */
+	Value UMETA(Hidden)
 };
 
 namespace UE::MapForge

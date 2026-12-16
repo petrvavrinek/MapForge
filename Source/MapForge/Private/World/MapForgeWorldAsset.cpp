@@ -1,5 +1,6 @@
 #include "World/MapForgeWorldAsset.h"
 
+#include "Graph/MapForgeGraph.h"
 #include "Graph/MapForgeNode.h"
 #include "Hash/CityHash.h"
 #include "MapForgeMapType.h"
@@ -79,9 +80,9 @@ FString FMapForgeRolledWorld::ToString() const
 		{
 			S.Appendf(TEXT("  (side %d of %s)"), N.SideIndex, *N.Parent.ToString());
 		}
-		for (const FMapForgeParameter& P : N.ParameterOverrides)
+		if (!N.VariableOverrides.IsEmpty())
 		{
-			S.Appendf(TEXT("  %s=%g"), *P.Name.ToString(), P.Value);
+			S.Appendf(TEXT("  %s"), *N.VariableOverrides.ToString());
 		}
 		S.Append(TEXT("\n"));
 	}
@@ -124,7 +125,7 @@ FMapForgeRolledWorld UMapForgeWorldAsset::Roll(int32 WorldSeed) const
 		FMapForgeRolledNode& Rolled = World.Nodes.AddDefaulted_GetRef();
 		Rolled.Id = Node.Id;
 		Rolled.MapType = Node.MapType;
-		Rolled.ParameterOverrides = Node.ParameterOverrides;
+		Rolled.VariableOverrides = Node.VariableOverrides;
 		Rolled.Seed = MakeInstanceSeed(WorldSeed, Node.Id);
 	}
 
@@ -175,9 +176,17 @@ FMapForgeRolledWorld UMapForgeWorldAsset::Roll(int32 WorldSeed) const
 			{
 				Count = 0;
 			}
-			if (!Rule.CountParameter.IsNone())
+			const UMapForgeGraph* ParentGraph = Parent->MapType ? Parent->MapType->Graph.Get() : nullptr;
+			if (ParentGraph)
 			{
-				Parent->ParameterOverrides.Add(FMapForgeParameter(Rule.CountParameter, double(Count)));
+				TArray<FMapForgePortalSlotInfo> ParentSlots;
+				ParentGraph->GetPortalSlots(ParentSlots);
+				const FMapForgePortalSlotInfo* Slot = ParentSlots.FindByPredicate([&Rule](const FMapForgePortalSlotInfo& S) { return S.Key == Rule.PortalSlot; });
+				// Validate reports slots without a variable: their layout ignores the rolled count.
+				if (const FPropertyBagPropertyDesc* Variable = Slot ? ParentGraph->FindVariable(Slot->CountVariable) : nullptr)
+				{
+					Parent->VariableOverrides.Set(*Variable, FMapForgeValueRef(double(Count)));
+				}
 			}
 
 			for (int32 I = 0; I < Count; ++I, ++SideIndex)
@@ -205,7 +214,7 @@ FMapForgeRolledWorld UMapForgeWorldAsset::Roll(int32 WorldSeed) const
 				const FString ChoiceName = Chosen->Name.IsNone() ? GetNameSafe(Chosen->MapType) : Chosen->Name.ToString();
 				Side.Id = FName(*FString::Printf(TEXT("%s.%s%d"), *Entry.Node.ToString(), *ChoiceName, SideIndex));
 				Side.MapType = Chosen->MapType;
-				Side.ParameterOverrides = Chosen->ParameterOverrides;
+				Side.VariableOverrides = Chosen->VariableOverrides;
 				Side.Seed = MakeSideAreaSeed(WorldSeed, Entry.Node, SideIndex);
 				Side.Parent = Entry.Node;
 				Side.SideIndex = SideIndex;
@@ -311,7 +320,7 @@ void UMapForgeWorldAsset::Validate(TArray<FMapForgeWorldIssue>& OutIssues) const
 					*Node.Id.ToString(), *Node.MapType->GetName()));
 				continue;
 			}
-			Node.MapType->GetPortalKeys(Node.ParameterOverrides, NodeKeys.Add(Node.Id));
+			Node.MapType->GetPortalKeys(Node.VariableOverrides, NodeKeys.Add(Node.Id));
 		}
 	}
 
@@ -415,7 +424,7 @@ void UMapForgeWorldAsset::Validate(TArray<FMapForgeWorldIssue>& OutIssues) const
 				TArray<FMapForgePortalSlotInfo> ChoiceSlots;
 				Choice.MapType->GetPortalSlots(ChoiceSlots);
 				TArray<FName> ChoiceKeys;
-				Choice.MapType->GetPortalKeys(Choice.ParameterOverrides, ChoiceKeys);
+				Choice.MapType->GetPortalKeys(Choice.VariableOverrides, ChoiceKeys);
 				if (!ChoiceSlots.IsEmpty() && !Rule.ArrivalPortal.IsNone() && !ChoiceKeys.Contains(Rule.ArrivalPortal))
 				{
 					Add(EMapForgeSeverity::Error, Entry.Node, Rule.PortalSlot, FString::Printf(TEXT("%s: pool entry '%s' (Map Type %s) places no arrival portal '%s' (it places: %s)."),
@@ -435,20 +444,11 @@ void UMapForgeWorldAsset::Validate(TArray<FMapForgeWorldIssue>& OutIssues) const
 					Add(EMapForgeSeverity::Error, Entry.Node, Rule.PortalSlot, FString::Printf(TEXT("%s: Map Type %s has no such portal slot (slots: %s)."), *Where,
 						*GetNameSafe(Parent->MapType), *JoinKeys(SlotKeys)));
 				}
-				else if (Slot->CountParameter.IsNone())
+				else if (!Slot->CountVariable.IsValid())
 				{
-					Add(EMapForgeSeverity::Error, Entry.Node, Rule.PortalSlot, FString::Printf(TEXT("%s: the slot (%s) has no count parameter, so the layout ignores the rolled count."),
-						*Where, *Slot->SourceNodeTitle));
+					Add(EMapForgeSeverity::Error, Entry.Node, Rule.PortalSlot,
+						FString::Printf(TEXT("%s: the slot's count (%s) is not bound to an exposed graph variable, so the layout ignores the rolled count."), *Where, *Slot->SourceNodeTitle));
 				}
-				else if (Slot->CountParameter != Rule.CountParameter)
-				{
-					Add(EMapForgeSeverity::Error, Entry.Node, Rule.PortalSlot, FString::Printf(TEXT("%s: Count Parameter is '%s' but the slot's count comes from '%s'."),
-						*Where, *Rule.CountParameter.ToString(), *Slot->CountParameter.ToString()));
-				}
-			}
-			else if (Rule.CountParameter.IsNone())
-			{
-				Add(EMapForgeSeverity::Warning, Entry.Node, Rule.PortalSlot, Where + TEXT(" have no Count Parameter: the layout may not place the portals."));
 			}
 			// Authored links on keys side areas also use.
 			for (int32 I = 0; I < FMath::Max(Rule.MaxCount, 0); ++I)
@@ -641,7 +641,7 @@ void UMapForgeWorldAsset::GetNodePortalKeys(FName NodeId, TArray<FName>& OutKeys
 	{
 		return;
 	}
-	Node->MapType->GetPortalKeys(Node->ParameterOverrides, OutKeys);
+	Node->MapType->GetPortalKeys(Node->VariableOverrides, OutKeys);
 	if (const FMapForgeSideAreaRules* Rules = FindSideAreaRules(NodeId))
 	{
 		// Side slots: their keys exist only once rolled; show the slot itself.

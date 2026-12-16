@@ -9,7 +9,7 @@ sidebar_position: 4
 
 Paths are polylines with a width and a type tag: roads and trails routed between POIs and portals, rivers that run downhill, and lakes. Path types drive carving, terrain paint, edge pieces and scatter exclusion.
 
-Numeric settings can be bound to a graph parameter, so Map Types and world nodes can override them (see [Parameters and subgraphs](../parameters-and-subgraphs.md)). Distances are in centimetres unless stated.
+Settings can be bound to graph variables, so Map Types and world nodes can override them (see [Variables and subgraphs](../variables-and-subgraphs.md)). Distances are in centimetres unless stated.
 
 ## Route Paths
 

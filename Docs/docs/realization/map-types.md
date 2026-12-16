@@ -5,14 +5,14 @@ sidebar_position: 1
 
 # Map types
 
-A **Map Type** (`UMapForgeMapType`, prefix `MFMT_`) is one kind of map: a generation graph, parameter overrides, a realizer stack and a theme. World assets, preview actors and sessions all work with map types.
+A **Map Type** (`UMapForgeMapType`, prefix `MFMT_`) is one kind of map: a generation graph, variable overrides, a realizer stack and a theme. World assets, preview actors and sessions all work with map types.
 
 Create one with **Content Browser > MapForge > Map Type**.
 
 | Property                | Description                                                                                                                                                    |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Graph**               | The [generation graph](../graph/graph-editor.md).                                                                                                              |
-| **Parameter Overrides** | Overrides graph parameters by name.                                                                                                                            |
+| **Variable Overrides**  | Values for the graph's exposed variables. Others use its defaults.                                                                                              |
 | **Max Attempts**        | Validation retries before generation gives up (default 8).                                                                                                     |
 | **Theme**               | Assets by tag that the realizers use. Optional: realizers fall back to the plugin's default materials. See [Themes](themes.md).                                |
 | **Realizers**           | The realization steps, applied in this order. A realizer's declared dependencies can move it later. See the [realizer reference](realizers.md).                |
@@ -32,4 +32,4 @@ A graph and a stack must agree. The realizers read only what the layout contains
 
 ## One graph, many looks
 
-Because realizers ask the theme for assets by tag, several map types can share one graph and differ only in theme. Several themes can share one realizer stack. A "forest" and a "dead forest" are usually the same graph with two themes and different parameter overrides.
+Because realizers ask the theme for assets by tag, several map types can share one graph and differ only in theme. Several themes can share one realizer stack. A "forest" and a "dead forest" are usually the same graph with two themes and different variable overrides.

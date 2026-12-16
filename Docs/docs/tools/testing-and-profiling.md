@@ -39,4 +39,4 @@ The navmesh build is tied to the frame rate, because Recast starts new tile task
 
 ## Determinism checks
 
-The same Map Type, parameters and seed must always give the same layout hash. The tests check this for the examples. Check your own map types by generating a seed twice in the preview actor and comparing the *Layout Hash*. See [Seeds and determinism](../concepts/determinism.md).
+The same Map Type, variable values and seed must always give the same layout hash. The tests check this for the examples. Check your own map types by generating a seed twice in the preview actor and comparing the *Layout Hash*. See [Seeds and determinism](../concepts/determinism.md).

@@ -64,7 +64,7 @@ EMapForgeNodeResult UMapForgeNode_VoronoiRegions::Execute(FMapForgeNodeContext& 
 	}
 
 	TArray<TArray<FVector2D>> Cells;
-	const int32 Iterations = FMath::Clamp(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, LloydIterations), LloydIterations), 0, 16);
+	const int32 Iterations = FMath::Clamp(LloydIterations, 0, 16);
 	for (int32 Iteration = 0; Iteration < Iterations; ++Iteration)
 	{
 		if (Ctx.IsCancelled())

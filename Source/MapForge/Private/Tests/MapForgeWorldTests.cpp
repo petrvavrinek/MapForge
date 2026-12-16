@@ -86,7 +86,7 @@ namespace UE::MapForge::WorldTests
 				MapType->Realizers.Add(NewObject<UMapForgeRealizer>(MapType.Get(), Class));
 			}
 			// Small maps keep the tests fast.
-			MapType->ParameterOverrides = { FMapForgeParameter(TEXT("MapSize"), 70000.0), FMapForgeParameter(TEXT("RiverCount"), 0.0) };
+			MapType->VariableOverrides = FMapForgeVariableOverrides::FromNumbers(MapType->Graph, { { TEXT("MapSize"), 70000.0 }, { TEXT("RiverCount"), 0.0 } });
 		}
 
 		TStrongObjectPtr<UMapForgeGraph> Graph;
@@ -103,7 +103,7 @@ namespace UE::MapForge::WorldTests
 			FMapForgeWorldNode& Node = World->Nodes.AddDefaulted_GetRef();
 			Node.Id = FName(*FString::Printf(TEXT("N%d"), I));
 			Node.MapType = MapType;
-			Node.ParameterOverrides = { FMapForgeParameter(TEXT("SideExitCount"), 0.0) };
+			Node.VariableOverrides = FMapForgeVariableOverrides::FromNumbers(MapType->Graph, { { TEXT("SideExitCount"), 0.0 } });
 			if (I > 0)
 			{
 				FMapForgeWorldLink& Link = World->Links.AddDefaulted_GetRef();
@@ -120,7 +120,11 @@ namespace UE::MapForge::WorldTests
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMapForgeWorldRollTest, "MapForge.World.RollDeterminism", UE::MapForge::WorldTests::TestFlags)
 bool FMapForgeWorldRollTest::RunTest(const FString& Parameters)
 {
+	// The world's overrides are values for the variables of the Map Type's graph.
+	TStrongObjectPtr<UMapForgeGraph> Graph(NewObject<UMapForgeGraph>(GetTransientPackage()));
+	TestTrue(TEXT("Forest graph builds"), UMapForgeExampleLibrary::BuildForestExampleGraph(Graph.Get(), /*bEditorLayout*/ false));
 	TStrongObjectPtr<UMapForgeMapType> MapType(NewObject<UMapForgeMapType>(GetTransientPackage()));
+	MapType->Graph = Graph.Get();
 	TStrongObjectPtr<UMapForgeWorldAsset> World(NewObject<UMapForgeWorldAsset>(GetTransientPackage()));
 	if (!TestTrue(TEXT("Example world builds and validates"), UMapForgeExampleLibrary::BuildExampleWorld(World.Get(), MapType.Get())))
 	{
@@ -169,8 +173,9 @@ bool FMapForgeWorldRollTest::RunTest(const FString& Parameters)
 		ForestSides += Node.Parent == TEXT("Forest") ? 1 : 0;
 	}
 	TestTrue(TEXT("Forest rolls 1-2 side areas"), ForestSides >= 1 && ForestSides <= 2);
-	const FMapForgeParameter* Count = Forest->ParameterOverrides.FindByPredicate([](const FMapForgeParameter& P) { return P.Name == TEXT("SideExitCount"); });
-	TestTrue(TEXT("Forest's SideExitCount is the rolled count"), Count && FMath::RoundToInt32(Count->Value) == ForestSides);
+	const FPropertyBagPropertyDesc* CountVariable = Forest->MapType->Graph->FindVariable(TEXT("SideExitCount"));
+	const FMapForgeValueRef Count = CountVariable ? Forest->VariableOverrides.Find(CountVariable->ID) : FMapForgeValueRef();
+	TestTrue(TEXT("Forest's SideExitCount is the rolled count"), Count.Property && FMath::RoundToInt32(Count.ToNumber()) == ForestSides);
 
 	// Many seeds: side counts stay in range and both sizes of the pool appear.
 	TSet<int32> Counts;
@@ -700,7 +705,7 @@ bool FMapForgeWorldDottedNodeTest::RunTest(const FString& Parameters)
 	TStrongObjectPtr<UMapForgeWorldAsset> Asset = MakeChainWorld(MapType, 1);
 	Asset->Nodes[0].Id = TEXT("Forest.Cave1");
 	// The example's Cave side area.
-	Asset->Nodes[0].ParameterOverrides.Append({ FMapForgeParameter(TEXT("MapSize"), 60000.0), FMapForgeParameter(TEXT("CampCount"), 4.0), FMapForgeParameter(TEXT("RiverCount"), 0.0) });
+	Asset->Nodes[0].VariableOverrides.Append(FMapForgeVariableOverrides::FromNumbers(MapType->Graph, { { TEXT("MapSize"), 60000.0 }, { TEXT("CampCount"), 4.0 }, { TEXT("RiverCount"), 0.0 } }));
 	FTestWorld TestWorld;
 	UMapForgeSubsystem* Subsystem = TestWorld.Subsystem();
 	if (!TestTrue(TEXT("Session starts"), Subsystem->StartSession(Asset.Get(), 2)))

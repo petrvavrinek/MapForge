@@ -38,6 +38,8 @@
 #include "Subsystems/AssetEditorSubsystem.h"
 #include "TimerManager.h"
 #include "UObject/ObjectSaveContext.h"
+#include "Variables/MapForgeVariableEditing.h"
+#include "Variables/SMapForgeVariables.h"
 #include "Widgets/Docking/SDockTab.h"
 
 #define LOCTEXT_NAMESPACE "MapForgeGraphEditor"
@@ -45,7 +47,7 @@
 const FName FMapForgeGraphEditor::GraphTabId(TEXT("MapForgeGraphEditor_Graph"));
 const FName FMapForgeGraphEditor::DetailsTabId(TEXT("MapForgeGraphEditor_Details"));
 const FName FMapForgeGraphEditor::PaletteTabId(TEXT("MapForgeGraphEditor_Palette"));
-const FName FMapForgeGraphEditor::ParametersTabId(TEXT("MapForgeGraphEditor_Parameters"));
+const FName FMapForgeGraphEditor::VariablesTabId(TEXT("MapForgeGraphEditor_Variables"));
 const FName FMapForgeGraphEditor::CompilerResultsTabId(TEXT("MapForgeGraphEditor_CompilerResults"));
 const FName FMapForgeGraphEditor::PreviewTabId(TEXT("MapForgeGraphEditor_Preview"));
 const FName FMapForgeGraphEditor::PreviewSettingsTabId(TEXT("MapForgeGraphEditor_PreviewSettings"));
@@ -62,7 +64,7 @@ namespace UE::MapForge::Editor::Private
 
 		virtual void RegisterCommands() override
 		{
-			UI_COMMAND(Compile, "Compile", "Validate the graph: pin types, links, cycles, parameters. Errors and warnings appear on the nodes.", EUserInterfaceActionType::Button, FInputChord(EKeys::F7));
+			UI_COMMAND(Compile, "Compile", "Validate the graph: pin types, links, cycles, variables. Errors and warnings appear on the nodes.", EUserInterfaceActionType::Button, FInputChord(EKeys::F7));
 			UI_COMMAND(GeneratePreview, "Generate Preview", "Generate in the Preview tab and with every MapForge preview actor in the current level that uses this graph. Select a node to inspect its output. The Preview tab also regenerates after every change.", EUserInterfaceActionType::Button, FInputChord());
 		}
 
@@ -141,7 +143,7 @@ void FMapForgeGraphEditor::Init(EToolkitMode::Type Mode, const TSharedPtr<IToolk
 	BindCommands();
 	CreateWidgets();
 
-	const TSharedRef<FTabManager::FLayout> Layout = FTabManager::NewLayout("Standalone_MapForgeGraphEditor_Layout_v2")
+	const TSharedRef<FTabManager::FLayout> Layout = FTabManager::NewLayout("Standalone_MapForgeGraphEditor_Layout_v3")
 	->AddArea
 	(
 		FTabManager::NewPrimaryArea()->SetOrientation(Orient_Horizontal)
@@ -149,7 +151,7 @@ void FMapForgeGraphEditor::Init(EToolkitMode::Type Mode, const TSharedPtr<IToolk
 		(
 			FTabManager::NewSplitter()->SetOrientation(Orient_Vertical)->SetSizeCoefficient(0.15f)
 			->Split(FTabManager::NewStack()->SetSizeCoefficient(0.6f)->AddTab(PaletteTabId, ETabState::OpenedTab))
-			->Split(FTabManager::NewStack()->SetSizeCoefficient(0.4f)->AddTab(ParametersTabId, ETabState::OpenedTab))
+			->Split(FTabManager::NewStack()->SetSizeCoefficient(0.4f)->AddTab(VariablesTabId, ETabState::OpenedTab))
 		)
 		->Split
 		(
@@ -196,6 +198,7 @@ void FMapForgeGraphEditor::AddReferencedObjects(FReferenceCollector& Collector)
 {
 	Collector.AddReferencedObject(Graph);
 	Collector.AddReferencedObject(EdGraph);
+	Collector.AddReferencedObject(SelectedVariable);
 }
 
 FName FMapForgeGraphEditor::GetToolkitFName() const
@@ -231,28 +234,15 @@ void FMapForgeGraphEditor::CreateWidgets()
 	NodeArgs.NameAreaSettings = FDetailsViewArgs::HideNameArea;
 	NodeDetails = PropertyModule.CreateDetailView(NodeArgs);
 
-	FDetailsViewArgs ParamArgs;
-	ParamArgs.bHideSelectionTip = true;
-	ParamArgs.bAllowSearch = false;
-	ParamArgs.NameAreaSettings = FDetailsViewArgs::HideNameArea;
-	ParameterDetails = PropertyModule.CreateDetailView(ParamArgs);
-	ParameterDetails->SetIsPropertyVisibleDelegate(FIsPropertyVisible::CreateLambda([](const FPropertyAndParent& PropertyAndParent)
-	{
-		static const FName ParametersName = GET_MEMBER_NAME_CHECKED(UMapForgeGraph, Parameters);
-		if (PropertyAndParent.Property.GetFName() == ParametersName)
-		{
-			return true;
-		}
-		for (const FProperty* Parent : PropertyAndParent.ParentProperties)
-		{
-			if (Parent->GetFName() == ParametersName)
-			{
-				return true;
-			}
-		}
-		return false;
-	}));
-	ParameterDetails->SetObject(Graph);
+	SelectedVariable = NewObject<UMapForgeVariableProxy>(GetTransientPackage(), NAME_None, RF_Transient);
+	SelectedVariable->Graph = Graph;
+	NodeDetails->RegisterInstancedCustomPropertyLayout(UMapForgeVariableProxy::StaticClass(),
+		FOnGetDetailCustomizationInstance::CreateLambda([] { return MakeShared<FMapForgeVariableDetails>(); }));
+	NodeDetails->SetExtensionHandler(MakeShared<UE::MapForge::Editor::FSettingBindingExtension>([this] { return GetNodeInDetails(); }));
+
+	Variables = SNew(SMapForgeVariables, Graph)
+		.OnVariableSelected(this, &FMapForgeGraphEditor::OnVariableSelected)
+		.OnFindUses(this, &FMapForgeGraphEditor::FindVariableUses);
 
 	Palette = SNew(SMapForgePalette);
 
@@ -323,8 +313,8 @@ void FMapForgeGraphEditor::RegisterTabSpawners(const TSharedRef<FTabManager>& In
 		.SetDisplayName(LOCTEXT("PaletteTab", "Palette"))
 		.SetGroup(Category)
 		.SetIcon(FSlateIcon(FAppStyle::GetAppStyleSetName(), "Kismet.Tabs.Palette"));
-	InTabManager->RegisterTabSpawner(ParametersTabId, FOnSpawnTab::CreateSP(this, &FMapForgeGraphEditor::SpawnTab_Parameters))
-		.SetDisplayName(LOCTEXT("ParametersTab", "Graph Parameters"))
+	InTabManager->RegisterTabSpawner(VariablesTabId, FOnSpawnTab::CreateSP(this, &FMapForgeGraphEditor::SpawnTab_Variables))
+		.SetDisplayName(LOCTEXT("VariablesTab", "Variables"))
 		.SetGroup(Category)
 		.SetIcon(FSlateIcon(FAppStyle::GetAppStyleSetName(), "Kismet.Tabs.Variables"));
 	InTabManager->RegisterTabSpawner(PreviewTabId, FOnSpawnTab::CreateSP(this, &FMapForgeGraphEditor::SpawnTab_Preview))
@@ -347,7 +337,7 @@ void FMapForgeGraphEditor::UnregisterTabSpawners(const TSharedRef<FTabManager>& 
 	InTabManager->UnregisterTabSpawner(GraphTabId);
 	InTabManager->UnregisterTabSpawner(DetailsTabId);
 	InTabManager->UnregisterTabSpawner(PaletteTabId);
-	InTabManager->UnregisterTabSpawner(ParametersTabId);
+	InTabManager->UnregisterTabSpawner(VariablesTabId);
 	InTabManager->UnregisterTabSpawner(CompilerResultsTabId);
 	InTabManager->UnregisterTabSpawner(PreviewTabId);
 	InTabManager->UnregisterTabSpawner(PreviewSettingsTabId);
@@ -368,9 +358,9 @@ TSharedRef<SDockTab> FMapForgeGraphEditor::SpawnTab_Palette(const FSpawnTabArgs&
 	return SNew(SDockTab).Label(LOCTEXT("PaletteTab", "Palette"))[Palette.ToSharedRef()];
 }
 
-TSharedRef<SDockTab> FMapForgeGraphEditor::SpawnTab_Parameters(const FSpawnTabArgs& Args)
+TSharedRef<SDockTab> FMapForgeGraphEditor::SpawnTab_Variables(const FSpawnTabArgs& Args)
 {
-	return SNew(SDockTab).Label(LOCTEXT("ParametersTab", "Graph Parameters"))[ParameterDetails.ToSharedRef()];
+	return SNew(SDockTab).Label(LOCTEXT("VariablesTab", "Variables"))[Variables.ToSharedRef()];
 }
 
 TSharedRef<SDockTab> FMapForgeGraphEditor::SpawnTab_Preview(const FSpawnTabArgs& Args)
@@ -503,9 +493,9 @@ void FMapForgeGraphEditor::OnObjectPropertyChanged(UObject* Object, FPropertyCha
 
 	if (Object == GetOwnPreviewActor())
 	{
-		// Overlay settings only redraw (the actor does that itself); seed and parameters need a new generation.
+		// Overlay settings only redraw (the actor does that itself); seed and variables need a new generation.
 		const FName Name = Event.GetMemberPropertyName();
-		if (Name == GET_MEMBER_NAME_CHECKED(AMapForgePreviewActor, Seed) || Name == GET_MEMBER_NAME_CHECKED(AMapForgePreviewActor, ParameterOverrides))
+		if (Name == GET_MEMBER_NAME_CHECKED(AMapForgePreviewActor, Seed) || Name == GET_MEMBER_NAME_CHECKED(AMapForgePreviewActor, VariableOverrides))
 		{
 			RegenerateOwnPreview();
 		}
@@ -515,8 +505,9 @@ void FMapForgeGraphEditor::OnObjectPropertyChanged(UObject* Object, FPropertyCha
 	const bool bOwnGraph = Object == Graph || Object->IsIn(Graph);
 	if (bOwnGraph)
 	{
-		// Details panel or parameters panel edit: pins, titles or subgraph references may have changed.
+		// Details panel or Variables panel edit: pins, titles or subgraph references may have changed.
 		RebuildMirrorKeepingSelection();
+		Variables->Refresh();
 		RunDiagnostics.Reset();
 		RequestCompile();
 		return;
@@ -629,7 +620,7 @@ void FMapForgeGraphEditor::PostUndo(bool bSuccess)
 	// The runtime graph is the source of truth: rebuild the mirror from the restored state.
 	RebuildMirrorKeepingSelection();
 	NodeDetails->ForceRefresh();
-	ParameterDetails->ForceRefresh();
+	Variables->Refresh();
 	RunDiagnostics.Reset();
 	RequestCompile();
 	FSlateApplication::Get().DismissAllMenus();
@@ -900,10 +891,57 @@ void FMapForgeGraphEditor::OnSelectedNodesChanged(const TSet<UObject*>& NewSelec
 			Objects.Add(Object); // Comments: colour, text, font size.
 		}
 	}
+	if (Objects.IsEmpty() && SelectedVariable->Id.IsValid())
+	{
+		Objects.Add(SelectedVariable); // Rebuilding the mirror clears the selection too: keep showing the variable being edited.
+	}
+	else if (!Objects.IsEmpty())
+	{
+		SelectedVariable->Id.Invalidate();
+		Variables->ClearSelection();
+	}
 	NodeDetails->SetObjects(Objects);
 
 	// Inspect node: the level's preview actors draw only this node's output.
 	SetInspectedNode(NumMapForgeNodes == 1 ? Inspect : FGuid());
+}
+
+void FMapForgeGraphEditor::OnVariableSelected(const FGuid& Id)
+{
+	SelectedVariable->Id = Id;
+	GraphEditor->ClearSelectionSet();
+	if (Id.IsValid())
+	{
+		NodeDetails->SetObject(SelectedVariable, /*bForceRefresh*/ true);
+	}
+	else
+	{
+		NodeDetails->SetObject(nullptr);
+	}
+}
+
+void FMapForgeGraphEditor::FindVariableUses(const FGuid& Id)
+{
+	TArray<FMapForgeVariableUse> Uses;
+	Graph->FindVariableUses(Id, Uses);
+	GraphEditor->ClearSelectionSet();
+	for (const FMapForgeVariableUse& Use : Uses)
+	{
+		if (UMapForgeEdGraphNode* Node = EdGraph->FindNodeByGuid(Use.Node->GetNodeGuid()))
+		{
+			GraphEditor->SetNodeSelection(Node, true);
+		}
+	}
+	if (!Uses.IsEmpty())
+	{
+		GraphEditor->ZoomToFit(/*bOnlySelection*/ true);
+	}
+}
+
+UMapForgeNode* FMapForgeGraphEditor::GetNodeInDetails() const
+{
+	const TArray<TWeakObjectPtr<UObject>>& Objects = NodeDetails->GetSelectedObjects();
+	return Objects.Num() == 1 ? Cast<UMapForgeNode>(Objects[0].Get()) : nullptr;
 }
 
 void FMapForgeGraphEditor::OnNodeTitleCommitted(const FText& NewText, ETextCommit::Type CommitInfo, UEdGraphNode* NodeBeingChanged)

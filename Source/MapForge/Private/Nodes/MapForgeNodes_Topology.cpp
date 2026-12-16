@@ -14,21 +14,11 @@ namespace UE::MapForge::TopologyNodes
 		return Domain.Boundary.Num() >= 3 ? Domain.Boundary : Geometry::MakeBoxPolygon(Domain.Bounds);
 	}
 
-	/** Count from a graph parameter if one is named and exists, else a seeded roll in [Min, Max]. */
-	int32 ResolveCount(FMapForgeNodeContext& Ctx, FName Parameter, int32 Min, int32 Max, FRandomStream& Random)
+	/** A seeded roll in [Min, Max]. Always draws once, so fixed counts and ranges leave the stream in the same state. */
+	int32 RollCount(int32 Min, int32 Max, FRandomStream& Random)
 	{
 		const int32 Lo = FMath::Max(Min, 0);
-		const int32 Rolled = Random.RandRange(Lo, FMath::Max(Max, Lo)); // Always drawn: keeps the stream stable.
-		if (!Parameter.IsNone())
-		{
-			const double Value = Ctx.GetParameter(Parameter, -1.0);
-			if (Value >= 0.0)
-			{
-				return FMath::RoundToInt32(Value);
-			}
-			Ctx.Warning(FString::Printf(TEXT("Count parameter '%s' does not exist; using the count range."), *Parameter.ToString()));
-		}
-		return Rolled;
+		return Random.RandRange(Lo, FMath::Max(Max, Lo));
 	}
 }
 
@@ -62,7 +52,7 @@ void UMapForgeNode_PlacePortals::GetPortalSlots(TArray<FMapForgePortalSlotInfo>&
 		FMapForgePortalSlotInfo& Info = OutSlots.AddDefaulted_GetRef();
 		Info.Key = Slot.Key;
 		Info.Count = FMath::Max(Slot.Count, 0);
-		Info.CountParameter = Slot.CountParameter;
+		Info.CountSetting = FMapForgeSettingPath(GET_MEMBER_NAME_CHECKED(ThisClass, Slots), Slot.ElementId, GET_MEMBER_NAME_CHECKED(FMapForgePortalSlot, Count));
 		Info.Kind = Slot.Kind;
 		switch (Slot.Placement)
 		{
@@ -108,9 +98,9 @@ EMapForgeNodeResult UMapForgeNode_PlacePortals::Execute(FMapForgeNodeContext& Ct
 		return EMapForgeNodeResult::Error;
 	}
 
-	const double Spacing = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MinSpacing), MinSpacing);
-	const double Inset = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, BoundaryInset), BoundaryInset);
-	const int32 NumCandidates = FMath::Clamp(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, Candidates), Candidates), 1, 256);
+	const double Spacing = MinSpacing;
+	const double Inset = BoundaryInset;
+	const int32 NumCandidates = FMath::Clamp(Candidates, 1, 256);
 
 	const TArray<FVector2D> Outline = TopologyNodes::GetOutline(*Domain);
 	const FVector2D Center = Geometry::Centroid(Outline);
@@ -147,7 +137,7 @@ EMapForgeNodeResult UMapForgeNode_PlacePortals::Execute(FMapForgeNodeContext& Ct
 	for (int32 SlotIndex = 0; SlotIndex < Slots.Num(); ++SlotIndex)
 	{
 		const FMapForgePortalSlot& Slot = Slots[SlotIndex];
-		const int32 Count = TopologyNodes::ResolveCount(Ctx, Slot.CountParameter, Slot.Count, Slot.Count, Random);
+		const int32 Count = TopologyNodes::RollCount(Slot.Count, Slot.Count, Random);
 
 		TArray<int32> AllowedRegions;
 		if (Slot.Placement == EMapForgePortalPlacement::Wall && !Domain->HasWalls())
@@ -296,7 +286,7 @@ EMapForgeNodeResult UMapForgeNode_PlacePOIs::Execute(FMapForgeNodeContext& Ctx) 
 		return EMapForgeNodeResult::Error;
 	}
 
-	const int32 Tries = FMath::Clamp(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, CandidatesPerPOI), CandidatesPerPOI), 1, 4096);
+	const int32 Tries = FMath::Clamp(CandidatesPerPOI, 1, 4096);
 	const TArray<FVector2D> Outline = TopologyNodes::GetOutline(*Domain);
 	const bool bHasEdge = Domain->Boundary.Num() >= 3 || Domain->HasWalls();
 
@@ -328,8 +318,8 @@ EMapForgeNodeResult UMapForgeNode_PlacePOIs::Execute(FMapForgeNodeContext& Ctx) 
 	for (int32 RuleIndex = 0; RuleIndex < Rules.Num(); ++RuleIndex)
 	{
 		const FMapForgePOIRule& Rule = Rules[RuleIndex];
-		const int32 Wanted = TopologyNodes::ResolveCount(Ctx, Rule.CountParameter, Rule.CountMin, Rule.CountMax, Random);
-		const int32 Required = Rule.CountParameter.IsNone() ? Rule.CountMin : Wanted;
+		const int32 Wanted = TopologyNodes::RollCount(Rule.CountMin, Rule.CountMax, Random);
+		const int32 Required = Rule.CountMin;
 		const double R = Rule.FootprintRadius;
 		const bool bBandActive = Entry.IsSet() && (Rule.EntryBandMin > 0.f || Rule.EntryBandMax < 1.f);
 		if (!Entry && (Rule.EntryBandMin > 0.f || Rule.EntryBandMax < 1.f))
@@ -455,9 +445,9 @@ EMapForgeNodeResult UMapForgeNode_Connect::Execute(FMapForgeNodeContext& Ctx) co
 		return EMapForgeNodeResult::Error;
 	}
 
-	const int32 NumLoops = FMath::Max(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, LoopEdges), LoopEdges), 0);
-	const double MaxLen = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, MaxEdgeLength), MaxEdgeLength);
-	const double Detour = FMath::Max<double>(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, LoopMinDetour), LoopMinDetour), 1.0);
+	const int32 NumLoops = FMath::Max(LoopEdges, 0);
+	const double MaxLen = MaxEdgeLength;
+	const double Detour = FMath::Max<double>(LoopMinDetour, 1.0);
 
 	TSharedRef<FMapForgeGraphData> Out = MakeShared<FMapForgeGraphData>();
 	TArray<FMapForgeGraphData::FNode>& Nodes = Out->Nodes;
@@ -696,8 +686,8 @@ EMapForgeNodeResult UMapForgeNode_AssignAreaLevel::Execute(FMapForgeNodeContext&
 		return EMapForgeNodeResult::Error;
 	}
 
-	const int32 Base = Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, BaseLevel), BaseLevel);
-	const int32 Span = FMath::Max(Ctx.Resolve(GET_MEMBER_NAME_CHECKED(ThisClass, LevelSpan), LevelSpan), 0);
+	const int32 Base = BaseLevel;
+	const int32 Span = FMath::Max(LevelSpan, 0);
 
 	TSharedRef<FMapForgeRegionsData> Regions = InRegions ? MakeShared<FMapForgeRegionsData>(*InRegions) : MakeShared<FMapForgeRegionsData>();
 	TSharedRef<FMapForgePOIsData> POIs = InPOIs ? MakeShared<FMapForgePOIsData>(*InPOIs) : MakeShared<FMapForgePOIsData>();

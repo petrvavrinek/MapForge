@@ -19,7 +19,7 @@ const sidebars: SidebarsConfig = {
       label: 'Generation graph',
       items: [
         'graph/graph-editor',
-        'graph/parameters-and-subgraphs',
+        'graph/variables-and-subgraphs',
         {
           type: 'category',
           label: 'Node reference',

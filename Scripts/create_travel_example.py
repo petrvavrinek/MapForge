@@ -99,7 +99,7 @@ def build_map_type(graph, theme, handlers):
     map_type.set_editor_property("anchor_handlers", handlers)
     map_type.set_editor_property("max_attempts", 8)
     # The graph's defaults are the travel example's; world nodes override per map.
-    map_type.set_editor_property("parameter_overrides", [])
+    map_type.set_editor_property("variable_overrides", unreal.MapForgeVariableOverrides())
     map_type.reset_to_default_realizers()
     kept = [r for r in map_type.get_editor_property("realizers") if r.get_class().get_name() in KEPT_REALIZERS]
     map_type.set_editor_property("realizers", kept)
