@@ -115,6 +115,19 @@ struct MAPFORGE_API FMapForgeThemeScatterGraph
 	TSoftObjectPtr<UObject> Graph;
 };
 
+/** Colour of the ground on the minimap for a region tag. */
+USTRUCT(BlueprintType)
+struct MAPFORGE_API FMapForgeThemeMinimapColor
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|Theme", meta = (Categories = "MapForge.Region"))
+	FGameplayTag Tag;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|Theme", meta = (HideAlphaChannel))
+	FLinearColor Color = FLinearColor::Gray;
+};
+
 /**
  * Assets by gameplay tag: lets one generation graph be reskinned.
  * Realizers ask for a tag such as MapForge.Theme.Cliff.Rim; the most specific entry whose tag matches wins, so a theme can provide just MapForge.Theme.Cliff
@@ -148,6 +161,13 @@ public:
 	/** PCG scatter graphs by region tag (MapForgePCG). MapForge.Theme.Scatter = default for other regions. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MapForge|Theme", meta = (TitleProperty = "Tag"))
 	TArray<FMapForgeThemeScatterGraph> ScatterGraphs;
+
+	/**
+	 * Ground colours of UMapForgeMinimapSubsystem's ground texture, by region tag. The first entry whose tag a region has wins.
+	 * Ground without an entry is left to the material that draws the minimap, for example the floor of a cave.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MapForge|Theme", meta = (TitleProperty = "Tag"))
+	TArray<FMapForgeThemeMinimapColor> MinimapGroundColors;
 
 	/** Most specific material entry matching Tag (exact tag, else the closest parent), or null. */
 	const FMapForgeThemeMaterial* FindMaterial(const FGameplayTag& Tag) const;

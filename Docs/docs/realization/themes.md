@@ -18,6 +18,7 @@ Lookups only read the theme's arrays and never load anything. All assets are sof
 | **Terrain Region Layers** | Up to four region tags                                                      | The terrain material's region layers 1 to 4. Vertices in a region with one of these tags get that layer's weight. Other regions show the base layer.                                    |
 | **Prefabs**               | Tag, prefab variants (Blueprint actor or level, optional PCG graph, weight) | Prefabs realizer: POI content by the POI's content key (usually its type, such as `MapForge.POI.Camp`). Room Kit: modules with a theme key.                                             |
 | **Scatter Graphs**        | Region tag, PCG graph                                                       | PCG Scatter: the graph that dresses regions with that tag. `MapForge.Theme.Scatter` is the default for every other region. A *None* graph means no scatter there.                       |
+| **Minimap Ground Colors** | Region tag, colour                                                          | [Minimap](../worlds/minimap.md#ground-colours): the ground colour of regions with that tag. The first matching entry wins.                                                              |
 
 Mesh variants are scaled by the realizers from their bounds, so any rock mesh works as a cliff piece. Variant weights are relative pick probabilities within the set.
 

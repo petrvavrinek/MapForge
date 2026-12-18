@@ -17,6 +17,7 @@
 #include "MapForgeMapType.h"
 #include "MapForgeModule.h"
 #include "MapForgeSettings.h"
+#include "Minimap/MapForgeMinimapSubsystem.h"
 #include "Realization/MapForgeInstance.h"
 #include "Realization/MapForgeRealizer_Portals.h"
 #include "Tasks/Task.h"
@@ -123,6 +124,11 @@ void UMapForgeSubsystem::Tick(float DeltaTime)
 		UpdateLocalVisibility();
 		return;
 	}
+	if (NowSeconds - LastPlayerPositionsSeconds > 0.5)
+	{
+		LastPlayerPositionsSeconds = NowSeconds;
+		UpdatePlayerPositions();
+	}
 	TickReadyCheck();
 	const double Now = FPlatformTime::Seconds();
 	const double Timeout = UMapForgeSettings::Get().DormantTimeoutSeconds;
@@ -191,6 +197,10 @@ void UMapForgeSubsystem::EndSession()
 	Rolled = FMapForgeRolledWorld();
 	WorldAsset = nullptr;
 	CompiledGraphs.Reset();
+	if (UMapForgeMinimapSubsystem* Minimap = GetWorld()->GetSubsystem<UMapForgeMinimapSubsystem>())
+	{
+		Minimap->ResetExploration();
+	}
 }
 
 void UMapForgeSubsystem::SendAllPlayersToStart()

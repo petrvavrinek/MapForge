@@ -70,7 +70,8 @@ Maps are never saved: they are regenerated from their seeds. A session save hold
 
 - the world asset and world seed,
 - every node's state overlay (element state, flags, added things), with its Map Type, seed and last layout hash,
-- every player's node, and the pawn's location and yaw relative to the map's instance actor. A player that was travelling resumes at its destination's player starts.
+- every player's node, and the pawn's location and yaw relative to the map's instance actor. A player that was travelling resumes at its destination's player starts,
+- the [explored parts](minimap.md#saving) of the maps, if the minimap is on.
 
 Saving and loading run on the server. Call them yourself, for example from a menu or a checkpoint:
 

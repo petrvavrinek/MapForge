@@ -96,4 +96,31 @@ public:
 	 */
 	UPROPERTY(Config, EditAnywhere, Category = "MapForge|Navigation")
 	bool bBuildNavMeshOnClients = false;
+
+	/**
+	 * Makes the textures of UMapForgeMinimapSubsystem: a picture of the map the local player is in, and its fog of war.
+	 * Off by default: they cost memory and the game has to draw them.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category = "MapForge|Minimap")
+	bool bEnableMinimap = false;
+
+	/** Size of one pixel of the map picture, cm. */
+	UPROPERTY(Config, EditAnywhere, Category = "MapForge|Minimap", meta = (ClampMin = "10"))
+	float MinimapCellSize = 50.f;
+
+	/** Most pixels on one side of the map picture. Larger maps get larger pixels. */
+	UPROPERTY(Config, EditAnywhere, Category = "MapForge|Minimap", meta = (ClampMin = "64", ClampMax = "4096"))
+	int32 MinimapMaxSize = 1024;
+
+	/** Size of one fog cell, cm. Never smaller than a pixel of the map picture. */
+	UPROPERTY(Config, EditAnywhere, Category = "MapForge|Minimap", meta = (ClampMin = "10"))
+	float MinimapFogCellSize = 100.f;
+
+	/** How far the player uncovers the map, cm. Walls block the view. */
+	UPROPERTY(Config, EditAnywhere, Category = "MapForge|Minimap", meta = (ClampMin = "100"))
+	float MinimapViewRadius = 2000.f;
+
+	/** Seconds in which the fog opens and closes. */
+	UPROPERTY(Config, EditAnywhere, Category = "MapForge|Minimap", meta = (ClampMin = "0"))
+	float MinimapFogFadeSeconds = 0.5f;
 };

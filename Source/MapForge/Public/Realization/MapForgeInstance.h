@@ -43,7 +43,7 @@ struct MAPFORGE_API FMapForgeRealizeOptions
  * Always transient: never saved and never duplicated into PIE.
  *
  * Spawned by the preview actor, or spawned and owned by UMapForgeSubsystem.
- * The server's instances replicate their generation inputs (NetInfo) to the players in or travelling to them; clients generate and realize their own,
+ * The server's instances replicate their generation inputs (NetInfo), done elements and player positions to the players in or travelling to them; clients generate and realize their own,
  * non-replicated copy from those inputs (the server actor stays empty on clients).
  */
 UCLASS(NotPlaceable, Transient, NotBlueprintable)
@@ -122,6 +122,17 @@ public:
 	void SetNetInfo(const FMapForgeInstanceNetInfo& Info);
 	const FMapForgeInstanceNetInfo& GetNetInfo() const { return NetInfo; }
 
+	/**
+	 * Server: marks a layout element as done, for example a camp whose enemies are dead. Every player of the instance gets to know it (minimap markers).
+	 * Not saved and gone when the instance unloads: anchor handlers set it again from their session state.
+	 */
+	void SetElementDone(FMapForgeId ElementId, bool bDone = true);
+	bool IsElementDone(FMapForgeId ElementId) const { return DoneElements.Contains(ElementId); }
+
+	/** Server: positions of the players in this instance (UMapForgeSubsystem refreshes them). */
+	void SetPlayerPositions(TArray<FMapForgePlayerPosition>&& Positions) { PlayerPositions = MoveTemp(Positions); }
+	const TArray<FMapForgePlayerPosition>& GetPlayerPositions() const { return PlayerPositions; }
+
 	/** Only to players in this instance or travelling to it (the subsystem decides). */
 	virtual bool IsNetRelevantFor(const AActor* RealViewer, const AActor* ViewTarget, const FVector& SrcLocation) const override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -192,6 +203,12 @@ private:
 
 	UPROPERTY(ReplicatedUsing = OnRep_NetInfo, Transient)
 	FMapForgeInstanceNetInfo NetInfo;
+
+	UPROPERTY(Replicated, Transient)
+	TArray<FMapForgeId> DoneElements;
+
+	UPROPERTY(Replicated, Transient)
+	TArray<FMapForgePlayerPosition> PlayerPositions;
 
 	bool bContentHidden = false;
 

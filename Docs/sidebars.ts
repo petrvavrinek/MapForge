@@ -54,7 +54,7 @@ const sidebars: SidebarsConfig = {
     {
       type: 'category',
       label: 'Worlds and multiplayer',
-      items: ['worlds/world-asset', 'worlds/sessions', 'worlds/travel-and-portals', 'worlds/multiplayer'],
+      items: ['worlds/world-asset', 'worlds/sessions', 'worlds/travel-and-portals', 'worlds/multiplayer', 'worlds/minimap'],
     },
     {
       type: 'category',

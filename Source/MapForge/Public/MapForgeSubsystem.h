@@ -463,6 +463,10 @@ private:
 	void ClientFail(FName WorldNode);
 	void ClientTeardown(FMapForgeClientInstance& Client);
 	void TickClientInstances();
+
+	/** Server: tells every instance where its players are (AMapForgeInstance::GetPlayerPositions). */
+	void UpdatePlayerPositions();
+	double LastPlayerPositionsSeconds = 0.0;
 	void TickReadyCheck();
 	void FinishReadyCheck(bool bPassed, const FString& Reason);
 

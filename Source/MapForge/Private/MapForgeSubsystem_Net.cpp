@@ -2,6 +2,7 @@
 
 #include "MapForgeSubsystem.h"
 
+#include "GameFramework/Pawn.h"
 #include "VisualLogger/VisualLogger.h"
 
 #include "Algo/AllOf.h"
@@ -646,6 +647,32 @@ void UMapForgeSubsystem::ClientOnInstanceInfo(const FMapForgeInstanceNetInfo& In
 	{
 		// The local player is in this node but has no (matching) copy: rebuild it.
 		ClientRequestInstance(Info, [](AMapForgeInstance*) {});
+	}
+}
+
+void UMapForgeSubsystem::UpdatePlayerPositions()
+{
+	for (const FMapForgeInstanceRecord& Record : Records)
+	{
+		AMapForgeInstance* Instance = Record.Instance;
+		if (!Instance || !Instance->GetIsReplicated())
+		{
+			continue;
+		}
+		TArray<FMapForgePlayerPosition> Positions;
+		for (const TWeakObjectPtr<APlayerController>& Weak : Record.Players)
+		{
+			const APlayerController* Player = Weak.Get();
+			const APawn* Pawn = Player ? Player->GetPawn() : nullptr;
+			if (Pawn && Player->PlayerState && !Pawn->IsHidden())
+			{
+				const FVector Local = Instance->GetActorTransform().InverseTransformPosition(Pawn->GetActorLocation());
+				FMapForgePlayerPosition& Position = Positions.AddDefaulted_GetRef();
+				Position.Player = Player->PlayerState;
+				Position.Position = FIntPoint(FMath::RoundToInt32(Local.X), FMath::RoundToInt32(Local.Y));
+			}
+		}
+		Instance->SetPlayerPositions(MoveTemp(Positions));
 	}
 }
 

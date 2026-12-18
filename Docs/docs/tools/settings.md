@@ -38,6 +38,10 @@ sidebar_position: 4
 | Client Copy Timeout Seconds | 60      | Client copies of instances the local player left are destroyed after this long (and when over *Max Live Instances*).                                          |
 | Build NavMesh On Clients    | false   | The NavMesh realizer also builds navigation on clients (for example for click-to-move). Clients also need *Navigation System > Allow Client Side Navigation*. |
 
+## Minimap
+
+*Enable Minimap* and the settings of its textures: see [Minimap data](../worlds/minimap.md#settings).
+
 ```ini
 ; DefaultGame.ini
 [/Script/MapForge.MapForgeSettings]

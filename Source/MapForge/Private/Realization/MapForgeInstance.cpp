@@ -66,6 +66,25 @@ void AMapForgeInstance::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AMapForgeInstance, NetInfo);
+	DOREPLIFETIME(AMapForgeInstance, DoneElements);
+	DOREPLIFETIME(AMapForgeInstance, PlayerPositions);
+}
+
+void AMapForgeInstance::SetElementDone(const FMapForgeId ElementId, const bool bDone)
+{
+	if (!ElementId.IsValid() || IsElementDone(ElementId) == bDone)
+	{
+		return;
+	}
+	if (bDone)
+	{
+		DoneElements.Add(ElementId);
+	}
+	else
+	{
+		DoneElements.Remove(ElementId);
+	}
+	ForceNetUpdate();
 }
 
 void AMapForgeInstance::SetNetInfo(const FMapForgeInstanceNetInfo& Info)

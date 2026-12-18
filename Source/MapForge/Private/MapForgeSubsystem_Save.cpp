@@ -10,6 +10,7 @@
 #include "Layout/MapForgeLayoutHash.h"
 #include "MapForgeMapType.h"
 #include "MapForgeModule.h"
+#include "Minimap/MapForgeMinimapSubsystem.h"
 #include "Realization/MapForgeInstance.h"
 #include "VisualLogger/VisualLogger.h"
 #include "World/MapForgeTravelComponent.h"
@@ -114,6 +115,10 @@ bool UMapForgeSubsystem::ExportSession(FMapForgeSessionSave& OutSave) const
 			OutSave.Players.Add(MoveTemp(Player));
 		}
 	}
+	if (const UMapForgeMinimapSubsystem* Minimap = GetWorld()->GetSubsystem<UMapForgeMinimapSubsystem>())
+	{
+		Minimap->ExportExploration(OutSave.Exploration);
+	}
 	UE_VLOG_UELOG(this, LogMapForge, Log, TEXT("MapForge session exported: %s, seed %d, %d node(s), %d player(s)."), *GetNameSafe(WorldAsset), OutSave.WorldSeed,
 		OutSave.Nodes.Num(), OutSave.Players.Num());
 	return true;
@@ -179,6 +184,10 @@ bool UMapForgeSubsystem::ImportSession(const FMapForgeSessionSave& Save, bool bR
 	}
 	UE_VLOG_UELOG(this, LogMapForge, Log, TEXT("MapForge session imported: %s, seed %d, state of %d/%d saved node(s) restored."), *LoadedWorld->GetName(), Save.WorldSeed, Restored,
 		Save.Nodes.Num());
+	if (UMapForgeMinimapSubsystem* Minimap = GetWorld()->GetSubsystem<UMapForgeMinimapSubsystem>())
+	{
+		Minimap->ImportExploration(Save.Exploration);
+	}
 	OnSessionImported.Broadcast(Save);
 
 	if (!bRestorePlayers)

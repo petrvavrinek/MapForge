@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/SaveGame.h"
+#include "Minimap/MapForgeMinimap.h"
 #include "World/MapForgeInstanceState.h"
 
 #include "MapForgeSessionSave.generated.h"
@@ -97,6 +98,10 @@ struct MAPFORGE_API FMapForgeSessionSave
 
 	UPROPERTY(SaveGame, VisibleAnywhere, BlueprintReadOnly, Category = "MapForge|Save")
 	TArray<FMapForgeSavedPlayer> Players;
+
+	/** What the local player of the saving machine explored (UMapForgeMinimapSubsystem). Empty when the minimap is off. */
+	UPROPERTY(SaveGame, VisibleAnywhere, BlueprintReadOnly, Category = "MapForge|Save")
+	TArray<FMapForgeSavedExploration> Exploration;
 
 	bool IsValid() const { return !WorldAsset.IsNull(); }
 };

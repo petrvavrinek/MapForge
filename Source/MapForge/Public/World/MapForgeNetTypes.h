@@ -5,6 +5,7 @@
 
 #include "MapForgeNetTypes.generated.h"
 
+class APlayerState;
 class UMapForgeMapType;
 
 /**
@@ -48,4 +49,20 @@ struct MAPFORGE_API FMapForgeInstanceNetInfo
 
 	/** Same inputs (seed, map type, variable values, slot): a client copy generated from one serves the other. */
 	bool SameInputs(const FMapForgeInstanceNetInfo& Other) const;
+};
+
+/** Where a player of an instance is. Coarse and about once a second, for maps: pawns far away are not replicated. */
+USTRUCT(BlueprintType)
+struct MAPFORGE_API FMapForgePlayerPosition
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "MapForge|Net")
+	TObjectPtr<APlayerState> Player;
+
+	/** Layout coordinates, cm. */
+	UPROPERTY(BlueprintReadOnly, Category = "MapForge|Net")
+	FIntPoint Position = FIntPoint::ZeroValue;
+
+	bool operator==(const FMapForgePlayerPosition& Other) const { return Player == Other.Player && Position == Other.Position; }
 };
