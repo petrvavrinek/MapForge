@@ -1222,3 +1222,138 @@ EMapForgeNodeResult UMapForgeNode_ClipPathsToPOIs::Execute(FMapForgeNodeContext&
 	Ctx.SetOutput(TEXT("Paths"), Out);
 	return EMapForgeNodeResult::Success;
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Align Portals To Paths
+
+UMapForgeNode_AlignPortalsToPaths::UMapForgeNode_AlignPortalsToPaths()
+{
+	Types.AddTag(MapForgeTags::Path_Road);
+	Types.AddTag(MapForgeTags::Path_Trail);
+}
+
+void UMapForgeNode_AlignPortalsToPaths::DeclarePins(FMapForgePinDeclarations& Pins) const
+{
+	Pins.AddInput(TEXT("Portals"), EMapForgeDataType::Portals);
+	Pins.AddInput(TEXT("Paths"), EMapForgeDataType::Paths, true, /*bMulti*/ true);
+	Pins.AddOutput(TEXT("Portals"), EMapForgeDataType::Portals);
+}
+
+EMapForgeNodeResult UMapForgeNode_AlignPortalsToPaths::Execute(FMapForgeNodeContext& Ctx) const
+{
+	using namespace UE::MapForge;
+
+	const TSharedPtr<const FMapForgePortalsData> In = Ctx.GetInput<FMapForgePortalsData>(TEXT("Portals"));
+	if (!In)
+	{
+		Ctx.Error(TEXT("Missing Portals."));
+		return EMapForgeNodeResult::Error;
+	}
+	const TArray<TSharedRef<const FMapForgePathsData>> PathInputs = Ctx.GetInputs<FMapForgePathsData>(TEXT("Paths"));
+	const TArray<const FMapPath*> Paths = PathNodes::GatherPaths(PathInputs);
+	const double Reach = FMath::Max<double>(MaxDistance, 0.0);
+	const double Ahead = FMath::Max<double>(LookAhead, 50.0);
+
+	TSharedRef<FMapForgePortalsData> Out = MakeShared<FMapForgePortalsData>(*In);
+	int32 NumAligned = 0;
+	for (FMapPortal& Portal : Out->Portals)
+	{
+		if (ExcludedKinds.HasTag(Portal.Kind))
+		{
+			continue;
+		}
+		const FVector2D Position = NodeUtil::Pos2D(Portal.Transform);
+		const FVector2D Placed = NodeUtil::Forward2D(Portal.Transform);
+
+		// The widest path wins; between equal ones, the direction closest to the one the portal was placed with.
+		bool bFound = false;
+		float BestWidth = 0.f;
+		double BestDot = 0.0;
+		FVector2D BestFacing = Placed;
+		for (const FMapPath* Path : Paths)
+		{
+			const TArray<FMapPathPoint>& Points = Path->Points;
+			const int32 Num = Points.Num();
+			if (Num < 2 || !NodeUtil::PassesTagFilter(Path->Type, Types, FGameplayTagContainer()))
+			{
+				continue;
+			}
+			const int32 NumSegments = Path->bClosed ? Num : Num - 1;
+			int32 Segment = INDEX_NONE;
+			double SegmentT = 0.0;
+			double BestDistSq = FMath::Square(Reach);
+			for (int32 S = 0; S < NumSegments; ++S)
+			{
+				double T = 0.0;
+				const double DistSq = Geometry::DistanceToSegmentSquared(Position, Points[S].Pos, Points[(S + 1) % Num].Pos, &T);
+				if (DistSq < BestDistSq || (Segment == INDEX_NONE && DistSq <= BestDistSq))
+				{
+					BestDistSq = DistSq;
+					Segment = S;
+					SegmentT = T;
+				}
+			}
+			if (Segment == INDEX_NONE)
+			{
+				continue;
+			}
+
+			const FMapPathPoint& A = Points[Segment];
+			const FMapPathPoint& B = Points[(Segment + 1) % Num];
+			const FVector2D Closest = FMath::Lerp(A.Pos, B.Pos, SegmentT);
+			const float Width = FMath::Lerp(A.Width, B.Width, float(SegmentT));
+
+			// A path ends at the portal or passes it: walk both ways and skip a side that is only a short stub.
+			for (const bool bForward : { true, false })
+			{
+				FVector2D At = Closest;
+				double Walked = 0.0;
+				int32 Next = bForward ? Segment + 1 : Segment;
+				for (int32 Step = 0; Step < Num && Walked < Ahead; ++Step)
+				{
+					if (Path->bClosed)
+					{
+						Next = (Next + Num) % Num;
+					}
+					else if (!Points.IsValidIndex(Next))
+					{
+						break;
+					}
+					const FVector2D To = Points[Next].Pos;
+					const double Length = FVector2D::Distance(At, To);
+					const double Use = FMath::Min(Length, Ahead - Walked);
+					if (Length > UE_DOUBLE_SMALL_NUMBER)
+					{
+						At = FMath::Lerp(At, To, Use / Length);
+					}
+					Walked += Use;
+					Next += bForward ? 1 : -1;
+				}
+				const FVector2D Facing = (At - Position).GetSafeNormal();
+				if (Walked < Ahead * 0.5 || Facing.IsZero())
+				{
+					continue;
+				}
+				const double Dot = FVector2D::DotProduct(Facing, Placed);
+				if (!bFound || Width > BestWidth + 1.f || (Width > BestWidth - 1.f && Dot > BestDot))
+				{
+					bFound = true;
+					BestWidth = Width;
+					BestDot = Dot;
+					BestFacing = Facing;
+				}
+			}
+		}
+		if (bFound)
+		{
+			const double Z = Portal.Transform.GetLocation().Z;
+			Portal.Transform = NodeUtil::MakePlanarTransform(Position, BestFacing);
+			Portal.Transform.SetLocation(FVector(Position.X, Position.Y, Z));
+			++NumAligned;
+		}
+	}
+
+	Ctx.Info(FString::Printf(TEXT("Turned %d of %d portals to their path."), NumAligned, Out->Portals.Num()));
+	Ctx.SetOutput(TEXT("Portals"), Out);
+	return EMapForgeNodeResult::Success;
+}

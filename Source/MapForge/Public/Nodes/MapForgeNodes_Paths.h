@@ -304,3 +304,36 @@ public:
 	virtual void DeclarePins(FMapForgePinDeclarations& Pins) const override;
 	virtual EMapForgeNodeResult Execute(FMapForgeNodeContext& Ctx) const override;
 };
+
+/**
+ * Turns portals to face along the path that reaches them, so a road runs straight into a portal instead of meeting it at an angle.
+ * Portals without a path keep the direction they were placed with.
+ * Run it after the last node that moves paths, and connect its output to the nodes that read a portal's direction (Player Start / Portal Arrival, Layout Output).
+ */
+UCLASS(meta = (DisplayName = "Align Portals To Paths", MapForgeCategory = "Paths"))
+class MAPFORGE_API UMapForgeNode_AlignPortalsToPaths : public UMapForgeNode
+{
+	GENERATED_BODY()
+
+public:
+	UMapForgeNode_AlignPortalsToPaths();
+
+	/** Path types that turn a portal (others are ignored). Empty = all. */
+	UPROPERTY(EditAnywhere, Category = "MapForge|Paths")
+	FGameplayTagContainer Types;
+
+	/** A path reaches a portal if it comes this close to the portal's position, cm. */
+	UPROPERTY(EditAnywhere, Category = "MapForge|Paths", meta = (ClampMin = "0"))
+	float MaxDistance = 300.f;
+
+	/** The portal faces the point this far along the path, cm. Larger values ignore small bends right at the portal. */
+	UPROPERTY(EditAnywhere, Category = "MapForge|Paths", meta = (ClampMin = "50"))
+	float LookAhead = 600.f;
+
+	/** Portals of these kinds keep the direction they were placed with. */
+	UPROPERTY(EditAnywhere, Category = "MapForge|Paths")
+	FGameplayTagContainer ExcludedKinds;
+
+	virtual void DeclarePins(FMapForgePinDeclarations& Pins) const override;
+	virtual EMapForgeNodeResult Execute(FMapForgeNodeContext& Ctx) const override;
+};

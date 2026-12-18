@@ -5,6 +5,7 @@
 #include "Graph/MapForgeGraph.h"
 #include "Graph/MapForgeNodeContext.h"
 #include "Layout/MapForgeLayoutHash.h"
+#include "MapForgeGameplayTags.h"
 #include "MapForgeMapType.h"
 #include "Misc/AutomationTest.h"
 #include "Tests/MapForgeTestValues.h"
@@ -13,8 +14,12 @@
 #include "Nodes/MapForgeNode_NoiseHeight.h"
 #include "Nodes/MapForgeNode_PoissonPoints.h"
 #include "Nodes/MapForgeNode_VoronoiRegions.h"
+#include "Nodes/MapForgeNodes_Paths.h"
+#include "Nodes/MapForgeNodes_Topology.h"
 #include "UObject/Package.h"
 #include "UObject/StrongObjectPtr.h"
+#include "Util/MapForgeGeometry.h"
+#include "Util/MapForgeNodeUtil.h"
 
 void UMapForgeTestNode_PointsPassThrough::DeclarePins(FMapForgePinDeclarations& Pins) const
 {
@@ -297,6 +302,91 @@ bool FMapForgeLayoutExampleAssetTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Override generates"), Sparse.IsSuccess());
 	TestTrue(TEXT("RegionSpacing override reduces region count"), Sparse.Layout.Regions.Num() < Default.Layout.Regions.Num());
 	TestNotEqual(TEXT("Override changes the hash"), Sparse.Layout.Header.LayoutHash, Default.Layout.Header.LayoutHash);
+	return true;
+}
+
+/** Align Portals To Paths turns portals to their road, keeps their place, and leaves excluded portals and portals without a path alone. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMapForgeAlignPortalsTest, "MapForge.Layout.AlignPortals", UE::MapForge::Tests::TestFlags)
+bool FMapForgeAlignPortalsTest::RunTest(const FString& Parameters)
+{
+	using namespace UE::MapForge;
+	using namespace UE::MapForge::Tests;
+
+	// Both halves use the same graph: a node's random numbers come from its id, which is new in every graph.
+	TStrongObjectPtr<UMapForgeGraph> Graph(NewObject<UMapForgeGraph>(GetTransientPackage()));
+	UMapForgeNode_Bounds* Bounds = CastChecked<UMapForgeNode_Bounds>(Graph->AddNode(UMapForgeNode_Bounds::StaticClass(), TEXT("Bounds")));
+	Bounds->SizeX = 30000.f;
+	Bounds->SizeY = 24000.f;
+	UMapForgeNode_PlacePortals* Portals = CastChecked<UMapForgeNode_PlacePortals>(Graph->AddNode(UMapForgeNode_PlacePortals::StaticClass(), TEXT("Portals")));
+	Portals->MinSpacing = 8000.f;
+	Portals->Slots[2].Count = 1;
+	Portals->Slots[2].Kind = MapForgeTags::Portal_CaveMouth;
+	Graph->AddNode(UMapForgeNode_Connect::StaticClass(), TEXT("Connect"));
+	Graph->AddNode(UMapForgeNode_RoutePaths::StaticClass(), TEXT("Route"));
+	UMapForgeNode_AlignPortalsToPaths* Align = CastChecked<UMapForgeNode_AlignPortalsToPaths>(Graph->AddNode(UMapForgeNode_AlignPortalsToPaths::StaticClass(), TEXT("Align")));
+	Align->ExcludedKinds.AddTag(MapForgeTags::Portal_CaveMouth);
+	Graph->AddNode(UMapForgeNode_LayoutOutput::StaticClass(), TEXT("Output"));
+
+	Graph->AddLink(TEXT("Bounds"), TEXT("Domain"), TEXT("Portals"), TEXT("Domain"));
+	Graph->AddLink(TEXT("Portals"), TEXT("Portals"), TEXT("Connect"), TEXT("Portals"));
+	Graph->AddLink(TEXT("Connect"), TEXT("Graph"), TEXT("Route"), TEXT("Graph"));
+	Graph->AddLink(TEXT("Bounds"), TEXT("Domain"), TEXT("Route"), TEXT("Domain"));
+	Graph->AddLink(TEXT("Portals"), TEXT("Portals"), TEXT("Align"), TEXT("Portals"));
+	Graph->AddLink(TEXT("Bounds"), TEXT("Domain"), TEXT("Output"), TEXT("Domain"));
+	Graph->AddLink(TEXT("Route"), TEXT("Paths"), TEXT("Output"), TEXT("Paths"));
+	Graph->AddLink(TEXT("Align"), TEXT("Portals"), TEXT("Output"), TEXT("Portals"));
+
+	TArray<FMapForgeDiagnostic> Diagnostics;
+	const TSharedPtr<const FMapForgeCompiledGraph> WithoutPaths = Graph->Compile(Diagnostics);
+	Graph->AddLink(TEXT("Route"), TEXT("Paths"), TEXT("Align"), TEXT("Paths"));
+	const TSharedPtr<const FMapForgeCompiledGraph> WithPaths = Graph->Compile(Diagnostics);
+	if (!TestTrue(TEXT("Graph compiles"), WithoutPaths.IsValid() && WithPaths.IsValid()))
+	{
+		return false;
+	}
+
+	int32 NumTurned = 0;
+	for (int32 Seed = 1; Seed <= 10; ++Seed)
+	{
+		const FMapForgeGenerateResult Placed = Run(WithoutPaths, Seed, true);
+		const FMapForgeGenerateResult Aligned = Run(WithPaths, Seed, true);
+		if (!TestTrue(FString::Printf(TEXT("Seed %d generates"), Seed), Placed.IsSuccess() && Aligned.IsSuccess())
+			|| !TestEqual(TEXT("Same portals"), Aligned.Layout.Portals.Num(), Placed.Layout.Portals.Num()))
+		{
+			return false;
+		}
+		for (int32 I = 0; I < Aligned.Layout.Portals.Num(); ++I)
+		{
+			const FMapPortal& Portal = Aligned.Layout.Portals[I];
+			const FMapPortal& Before = Placed.Layout.Portals[I];
+			const FString What = FString::Printf(TEXT("Seed %d, %s: "), Seed, *Portal.Key.ToString());
+			TestTrue(What + TEXT("keeps its id"), Portal.Id == Before.Id);
+			TestTrue(What + TEXT("keeps its place"), Portal.Transform.GetLocation().Equals(Before.Transform.GetLocation(), 0.1));
+			const FVector2D Facing = NodeUtil::Forward2D(Portal.Transform);
+			const FVector2D Old = NodeUtil::Forward2D(Before.Transform);
+			const FVector2D Position = NodeUtil::Pos2D(Portal.Transform);
+			if (Portal.Kind.MatchesTagExact(MapForgeTags::Portal_CaveMouth))
+			{
+				TestTrue(What + TEXT("an excluded portal keeps its direction"), Facing.Equals(Old, 0.001));
+				continue;
+			}
+			NumTurned += Facing.Equals(Old, 0.001) ? 0 : 1;
+
+			// The line the portal faces along meets a path again a few metres out.
+			double Miss = UE_BIG_NUMBER;
+			for (const FMapPath& Path : Aligned.Layout.Paths)
+			{
+				TArray<FVector2D> Points;
+				for (const FMapPathPoint& Point : Path.Points) { Points.Add(Point.Pos); }
+				for (double Distance = 400.0; Distance <= 600.0; Distance += 5.0)
+				{
+					Miss = FMath::Min(Miss, Geometry::DistanceToPolyline(Points, Position + Facing * Distance));
+				}
+			}
+			TestTrue(What + FString::Printf(TEXT("faces along its path (off by %.1f cm)"), Miss), Miss < 10.0);
+		}
+	}
+	TestTrue(TEXT("Some portals had to turn"), NumTurned > 0);
 	return true;
 }
 

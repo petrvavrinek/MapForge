@@ -139,3 +139,17 @@ Roads are routed to POI centres; this stops them just inside each POI's footprin
 | Types              | tags  |         | Path types to clip (others pass through unchanged).                    |
 | End Inset          | float | 200     | How far past the footprint edge a path still reaches into the POI, cm. |
 | Excluded POI Types | tags  |         | POIs with one of these tags keep paths running to their centre.        |
+
+## Align Portals To Paths
+
+Turns portals to face along the path that reaches them, so a road runs straight into a portal instead of meeting it at an angle. Portals without a path keep the direction they were placed with. If several paths reach a portal, the widest wins; between equal ones, the direction closest to the one the portal was placed with. Run it after the last node that moves paths, and connect its output to the nodes that read a portal's direction (Player Start / Portal Arrival, Layout Output).
+
+**Inputs:** `Portals` (Portals), `Paths` (Paths, optional, multi)  
+**Outputs:** `Portals` (Portals)
+
+| Setting        | Type  | Default | Description                                                                                                    |
+| -------------- | ----- | ------- | -------------------------------------------------------------------------------------------------------------- |
+| Types          | tags  |         | Path types that turn a portal (empty = all).                                                                   |
+| Max Distance   | float | 300     | A path reaches a portal if it comes this close to the portal's position, cm.                                   |
+| Look Ahead     | float | 600     | The portal faces the point this far along the path, cm. Larger values ignore small bends right at the portal. |
+| Excluded Kinds | tags  |         | Portals of these kinds keep the direction they were placed with.                                               |
