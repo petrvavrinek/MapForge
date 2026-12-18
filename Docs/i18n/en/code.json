@@ -1,8 +1,20 @@
 {
-  "theme.admonition.note": {"message": "Note"},
-  "theme.admonition.tip": {"message": "Tip"},
-  "theme.admonition.info": {"message": "Info"},
-  "theme.admonition.warning": {"message": "Warning"},
-  "theme.admonition.caution": {"message": "Caution"},
-  "theme.admonition.danger": {"message": "Danger"}
+  "theme.admonition.note": {
+    "message": "Note"
+  },
+  "theme.admonition.tip": {
+    "message": "Tip"
+  },
+  "theme.admonition.info": {
+    "message": "Info"
+  },
+  "theme.admonition.warning": {
+    "message": "Warning"
+  },
+  "theme.admonition.caution": {
+    "message": "Caution"
+  },
+  "theme.admonition.danger": {
+    "message": "Danger"
+  }
 }

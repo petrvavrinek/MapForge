@@ -29,14 +29,37 @@ enum class EMapForgePortalState : uint8
  * Spawned by the Portals realizer on the server (or standalone) and replicated: its destination and locked/open state come from the server.
  * Players use it with the interact key (UMapForgeTravelComponent::UseNearestPortal); there is no walk-in trigger.
  * Local players in range see a prompt.
+ *
+ * For an own look, make a Blueprint child, add its components, and set it as the Portals realizer's Portal Class.
+ * Show and hide its parts with Hidden In Game: the instance uses the visibility of its content.
  */
-UCLASS(NotPlaceable, NotBlueprintable)
+UCLASS(Blueprintable)
 class MAPFORGE_API AMapForgePortal : public AActor
 {
 	GENERATED_BODY()
 
 public:
 	AMapForgePortal();
+
+	/**
+	 * Seconds between using the portal and the player leaving, so an effect (OnPortalUsed) can play first.
+	 * The player stands still and cannot be hurt, then disappears and the screen fades out.
+	 * The destination already loads meanwhile.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MapForge|Portal", meta = (ClampMin = "0", ClampMax = "10", Units = "s"))
+	float DepartureDelay = 0.f;
+
+	/** On every machine: the state to show, once when the portal appears and after every change. */
+	UFUNCTION(BlueprintImplementableEvent, Category = "MapForge|Portal")
+	void OnPortalStateChanged(EMapForgePortalState NewState);
+
+	/** On every machine with the portal: somebody leaves through it now (with a ready check: after everyone accepted). */
+	UFUNCTION(BlueprintImplementableEvent, Category = "MapForge|Portal")
+	void OnPortalUsed();
+
+	/** Server: shows the use on every machine. */
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastPortalUsed();
 
 	/** Server: sets identity and destination, then the mesh (null = engine placeholder). */
 	void InitPortal(FName InWorldNode, FName InPortalKey, const FMapForgeRolledLink* Link, UStaticMesh* Mesh);
@@ -79,6 +102,7 @@ private:
 	void OnRep_State();
 
 	void UpdateVisuals();
+	void NotifyStateChanged();
 
 	UPROPERTY(VisibleAnywhere, Category = "MapForge|Portal")
 	TObjectPtr<UStaticMeshComponent> Mesh;
@@ -109,6 +133,9 @@ private:
 
 	UPROPERTY(ReplicatedUsing = OnRep_State, VisibleInstanceOnly, Category = "MapForge|Portal")
 	FString LockedReason;
+
+	/** The state OnPortalStateChanged last reported; not set before BeginPlay. */
+	TOptional<EMapForgePortalState> NotifiedState;
 
 	/** Replicated so clients show the theme mesh. */
 	UPROPERTY(ReplicatedUsing = OnRep_State)

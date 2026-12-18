@@ -382,6 +382,7 @@ bool FMapForgeRealizeExampleAssetTest::RunTest(const FString& Parameters)
 		{
 			continue;
 		}
+#if WITH_EDITOR
 		if (FMaterialResource* Resource = Material->GetMaterialResource(GMaxRHIShaderPlatform))
 		{
 			Resource->FinishCompilation();
@@ -391,6 +392,7 @@ bool FMapForgeRealizeExampleAssetTest::RunTest(const FString& Parameters)
 			}
 			AddInfo(FString::Printf(TEXT("%s compiled (%d errors)"), Path, Resource->GetCompileErrors().Num()));
 		}
+#endif
 	}
 
 	TArray<FMapForgeDiagnostic> Diagnostics;

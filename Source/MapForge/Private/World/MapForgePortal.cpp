@@ -135,6 +135,8 @@ void AMapForgePortal::BeginPlay()
 {
 	Super::BeginPlay();
 	UpdateVisuals();
+	NotifiedState = State;
+	OnPortalStateChanged(State);
 	// The tick only shows the prompt: off on a dedicated server (no one to show it to) and when the game shows its own.
 	SetActorTickEnabled(GetNetMode() != NM_DedicatedServer && UMapForgeSettings::Get().bShowPortalPrompts);
 }
@@ -174,18 +176,41 @@ void AMapForgePortal::OnRep_State()
 	UpdateVisuals();
 }
 
+void AMapForgePortal::NotifyStateChanged()
+{
+	// BeginPlay reports the first state.
+	if (NotifiedState.IsSet() && NotifiedState.GetValue() != State)
+	{
+		NotifiedState = State;
+		OnPortalStateChanged(State);
+	}
+}
+
+void AMapForgePortal::MulticastPortalUsed_Implementation()
+{
+	OnPortalUsed();
+}
+
 void AMapForgePortal::UpdateVisuals()
 {
+	NotifyStateChanged();
 	if (PortalMesh && Mesh->GetStaticMesh() != PortalMesh)
 	{
 		Mesh->SetStaticMesh(PortalMesh);
 		Mesh->SetRelativeScale3D(FVector::OneVector);
 		Mesh->SetRelativeLocation(FVector::ZeroVector);
+		Mesh->SetHiddenInGame(false);
 		MeshMaterial = nullptr;
 		return; // Theme meshes keep their own materials.
 	}
 	if (PortalMesh)
 	{
+		return;
+	}
+	if (GetClass() != StaticClass())
+	{
+		// A child class brings its own look: no placeholder pad.
+		Mesh->SetHiddenInGame(true);
 		return;
 	}
 	if (!MeshMaterial)

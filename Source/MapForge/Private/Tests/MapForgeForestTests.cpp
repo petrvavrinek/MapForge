@@ -462,6 +462,8 @@ bool FMapForgeDistanceTransformTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// Node positions and comment boxes exist only in the editor.
+#if WITH_EDITOR
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMapForgeForestGraphLayoutTest, "MapForge.Layout.Forest.EditorLayout", UE::MapForge::ForestTests::TestFlags)
 bool FMapForgeForestGraphLayoutTest::RunTest(const FString& Parameters)
 {
@@ -553,6 +555,8 @@ bool FMapForgeForestGraphLayoutTest::RunTest(const FString& Parameters)
 
 	return true;
 }
+
+#endif // WITH_EDITOR
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMapForgeWarpRegionBordersTest, "MapForge.Layout.Forest.WarpRegionBorders", UE::MapForge::ForestTests::TestFlags)
 bool FMapForgeWarpRegionBordersTest::RunTest(const FString& Parameters)

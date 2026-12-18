@@ -180,10 +180,12 @@ namespace UE::MapForge::Examples
 				BandBottom.Add(BandTop[B] + Tallest);
 				Cursor = BandBottom[B] + BandGap;
 			}
+#if WITH_EDITOR
 			for (const TPair<FName, FIntPoint>& Position : Positions)
 			{
 				Graph.FindNodeByName(Position.Key)->SetEditorPosition(Position.Value);
 			}
+#endif
 
 			/**
 			 * Buses.
@@ -291,6 +293,7 @@ namespace UE::MapForge::Examples
 				Builder.Link(*ReadFrom[L].Key.ToString(), *ReadFrom[L].Value.ToString(), *Links[L].To.ToString(), *Links[L].ToPin.ToString());
 			}
 
+#if WITH_EDITORONLY_DATA
 			for (int32 B = 0; B < NumBands; ++B)
 			{
 				FMapForgeGraphComment& Comment = Graph.Comments.AddDefaulted_GetRef();
@@ -301,6 +304,7 @@ namespace UE::MapForge::Examples
 				Comment.Position = FIntPoint(MinX[B] - 150, LaneTop[B] - HeaderHeight + 10);
 				Comment.Size = FIntPoint(MaxX[B] - MinX[B] + 190, BandBottom[B] - Comment.Position.Y + 30);
 			}
+#endif
 		}
 
 	private:
@@ -347,7 +351,9 @@ namespace UE::MapForge::Examples
 			if (UMapForgeNode_Reroute* Reroute = Builder.Add<UMapForgeNode_Reroute>(*Name))
 			{
 				Reroute->Type = Type;
+#if WITH_EDITOR
 				Reroute->SetEditorPosition(Position);
+#endif
 			}
 			return FName(*Name);
 		}
@@ -379,7 +385,9 @@ bool UMapForgeExampleLibrary::BuildForestExampleGraph(UMapForgeGraph* Graph, boo
 	Graph->Nodes.Reset();
 	Graph->Links.Reset();
 	Graph->ResetVariables();
+#if WITH_EDITORONLY_DATA
 	Graph->Comments.Reset();
+#endif
 	FGraphBuilder B(*Graph);
 	FBusLayout Layout(*Graph, B, bEditorLayout);
 
@@ -949,7 +957,9 @@ bool UMapForgeExampleLibrary::BuildTravelExampleGraph(UMapForgeGraph* Graph, boo
 	Graph->Nodes.Reset();
 	Graph->Links.Reset();
 	Graph->ResetVariables();
+#if WITH_EDITORONLY_DATA
 	Graph->Comments.Reset();
+#endif
 	FGraphBuilder B(*Graph);
 	FBusLayout Layout(*Graph, B, bEditorLayout);
 
@@ -1171,7 +1181,9 @@ bool UMapForgeExampleLibrary::BuildCaveExampleGraph(UMapForgeGraph* Graph, bool 
 	Graph->Nodes.Reset();
 	Graph->Links.Reset();
 	Graph->ResetVariables();
+#if WITH_EDITORONLY_DATA
 	Graph->Comments.Reset();
+#endif
 	FGraphBuilder B(*Graph);
 	FBusLayout Layout(*Graph, B, bEditorLayout);
 
@@ -1616,7 +1628,9 @@ bool UMapForgeExampleLibrary::BuildCryptExampleGraph(UMapForgeGraph* Graph, UMap
 	Graph->Nodes.Reset();
 	Graph->Links.Reset();
 	Graph->ResetVariables();
+#if WITH_EDITORONLY_DATA
 	Graph->Comments.Reset();
+#endif
 	FGraphBuilder B(*Graph);
 	FBusLayout Layout(*Graph, B, bEditorLayout);
 

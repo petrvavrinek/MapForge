@@ -281,6 +281,19 @@ TArray<int32> UMapForgeSubsystem::GetUsedSlots() const
 	return Slots;
 }
 
+bool UMapForgeSubsystem::HasSlotFor(FName WorldNode) const
+{
+	const FMapForgeInstanceRecord* Own = FindRecord(WorldNode);
+	if ((Own && Own->Slot != INDEX_NONE) || GetUsedSlots().Num() < FMath::Max(UMapForgeSettings::Get().MaxLiveInstances, 1))
+	{
+		return true;
+	}
+	return Records.ContainsByPredicate([WorldNode](const FMapForgeInstanceRecord& Record)
+	{
+		return Record.Lifecycle == EMapForgeInstanceLifecycle::Dormant && Record.Node.Id != WorldNode;
+	});
+}
+
 int32 UMapForgeSubsystem::AllocateSlot(FName ForNode)
 {
 	const int32 Max = FMath::Max(UMapForgeSettings::Get().MaxLiveInstances, 1);
@@ -971,7 +984,7 @@ bool UMapForgeSubsystem::UsePortal(APlayerController* Player, AMapForgePortal* P
 	OnPortalUsed.Broadcast(Player, Portal, *Link);
 	if (Link->Policy == EMapForgeTravelPolicy::ReadyCheck && GetWorld()->GetNumPlayerControllers() > 1)
 	{
-		if (!StartReadyCheck(Player, *Link))
+		if (!StartReadyCheck(Player, *Link, Portal))
 		{
 			OutReason = TEXT("A ready check is already running.");
 			return false;
@@ -979,9 +992,10 @@ bool UMapForgeSubsystem::UsePortal(APlayerController* Player, AMapForgePortal* P
 		return true;
 	}
 
+	Portal->MulticastPortalUsed();
 	for (int32 I = 0; I < Travellers.Num(); ++I)
 	{
-		EnsureTravelComponent(Travellers[I])->StartTravel(Link->ToNode, Link->ToPortal, I);
+		EnsureTravelComponent(Travellers[I])->StartTravel(Link->ToNode, Link->ToPortal, I, Portal->DepartureDelay);
 	}
 	return true;
 }

@@ -11,6 +11,7 @@
 #include "MapForgeMapType.h"
 #include "MapForgeSettings.h"
 #include "MapForgeSubsystem.h"
+#include "MapForgeTestPortal.h"
 #include "Misc/AutomationTest.h"
 #include "Realization/MapForgeInstance.h"
 #include "Realization/MapForgeRealizer_Anchors.h"
@@ -20,6 +21,7 @@
 #include "UObject/StrongObjectPtr.h"
 #include "GameFramework/DefaultPawn.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/SpringArmComponent.h"
 #include "World/MapForgeTravelComponent.h"
 #include "World/MapForgeLinkConditions.h"
 #include "World/MapForgePortal.h"
@@ -443,6 +445,46 @@ bool FMapForgeWorldTravelTest::RunTest(const FString& Parameters)
 		Subsystem->GetArrivalTransform(TEXT("N0"), TEXT("MainExit"), 0, Arrival);
 		TestTrue(TEXT("... next to N0's MainExit"), FVector::Dist2D(Pawn->GetActorLocation(), Arrival.GetLocation()) < 10.0);
 	}
+
+	// The class follows the destination's map type; anything else gets the plain portal.
+	{
+		UMapForgeRealizer_Portals* Realizer = NewObject<UMapForgeRealizer_Portals>();
+		UMapForgeMapType* Cave = NewObject<UMapForgeMapType>();
+		UMapForgeMapType* Other = NewObject<UMapForgeMapType>();
+		UClass* Hole = AMapForgeTestPortal::StaticClass();
+		Realizer->PortalClassByDestination.Add(TSoftObjectPtr<UMapForgeMapType>(Cave), TSoftClassPtr<AMapForgePortal>(Hole));
+		TestTrue(TEXT("Cave link uses the hole"), Realizer->FindPortalClass(Cave) == Hole);
+		TestTrue(TEXT("Another link uses the plain portal"), Realizer->FindPortalClass(Other) == AMapForgePortal::StaticClass());
+		TestTrue(TEXT("A sealed portal is the plain portal"), Realizer->FindPortalClass(nullptr) == AMapForgePortal::StaticClass());
+	}
+
+	USpringArmComponent* Arm = NewObject<USpringArmComponent>(Pawn);
+	Arm->bEnableCameraLag = true;
+	Arm->bDoCollisionTest = false;
+	Arm->SetupAttachment(Pawn->GetRootComponent());
+	Arm->RegisterComponent();
+
+	// A portal with a departure delay: the pawn waits there, frozen but visible, and leaves afterwards.
+	Exit->DepartureDelay = 0.5f;
+	Pawn->TeleportTo(Exit->GetActorLocation() + FVector(100.0, 0.0, 100.0), FRotator::ZeroRotator, false, true);
+	TestTrue(TEXT("Portal with a delay is used"), Subsystem->UsePortal(PC, Exit, Reason));
+	TestTrue(TEXT("Still leaving"), Travel->IsTravelling());
+	TestFalse(TEXT("Pawn is visible during the delay"), Pawn->IsHidden());
+	TestEqual(TEXT("The map stays active during the delay"), Subsystem->GetInstanceInfo(TEXT("N0")).Lifecycle, EMapForgeInstanceLifecycle::Active);
+	TestFalse(TEXT("Pawn cannot be hurt during the delay"), Pawn->CanBeDamaged());
+	TestTrue(TEXT("Pawn still stands at the portal"), FVector::Dist2D(Pawn->GetActorLocation(), Exit->GetActorLocation()) < 200.0);
+	TestFalse(TEXT("A second use is refused"), Subsystem->UsePortal(PC, Exit, Reason));
+	for (int32 I = 0; I < 3 && Travel->IsTravelling(); ++I)
+	{
+		++GFrameCounter; // Timers tick once per frame; the first tick only starts them.
+		World->GetTimerManager().Tick(0.6f);
+	}
+	TestFalse(TEXT("Travel completed after the delay"), Travel->IsTravelling());
+	TestEqual(TEXT("Player is in N1 again"), Subsystem->GetPlayerInstance(PC), FName(TEXT("N1")));
+	TestFalse(TEXT("Pawn is visible after the arrival"), Pawn->IsHidden());
+	Arm->TickComponent(0.01f, LEVELTICK_All, nullptr);
+	TestTrue(TEXT("A lagging camera arrives with the pawn"),
+		FVector::Dist(Arm->GetSocketLocation(USpringArmComponent::SocketName), Pawn->GetActorLocation()) < Arm->TargetArmLength + 100.0);
 	return true;
 }
 

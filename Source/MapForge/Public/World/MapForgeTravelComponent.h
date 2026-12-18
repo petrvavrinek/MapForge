@@ -18,7 +18,7 @@ class UUserWidget;
  * Lives on every player controller of a MapForge session (added by UMapForgeSubsystem).
  * Handles the travel of its player:
  *
- *   use portal -> server validates -> pawn frozen + hidden, destination kept alive -> fade out + loading screen ->
+ *   use portal -> server validates -> pawn frozen, destination kept alive -> portal's departure delay -> pawn hidden, fade out + loading screen ->
  *   destination generated/realized -> teleport to the arrival anchor -> fade in.
  *
  * Remote clients: ServerUsePortal -> ClientBeginTravel(instance inputs) -> the client generates and realizes its own copy in parallel with the server ->
@@ -51,9 +51,10 @@ public:
 
 	/**
 	 * Server: starts travelling to ArrivalPortal of WorldNode (None = the node's PlayerStart anchors, ArrivalIndex picks one).
+	 * DepartureDelay: seconds the frozen pawn stays visible before the screen fades out (a portal effect plays).
 	 * Returns false if already travelling.
 	 */
-	bool StartTravel(FName WorldNode, FName ArrivalPortal, int32 ArrivalIndex);
+	bool StartTravel(FName WorldNode, FName ArrivalPortal, int32 ArrivalIndex, float DepartureDelay = 0.f);
 
 	/**
 	 * Server: starts travelling to WorldNode, arriving with the pawn at LocalLocation and LocalYaw (relative to the instance actor), e.g. a loaded save.
@@ -117,7 +118,7 @@ public:
 	void ServerAckSnapshotChunk(int32 InTravelId);
 
 	UFUNCTION(Client, Reliable)
-	void ClientBeginTravel(int32 InTravelId, const FMapForgeInstanceNetInfo& Info, FName FromNode);
+	void ClientBeginTravel(int32 InTravelId, const FMapForgeInstanceNetInfo& Info, FName FromNode, float DepartureDelay);
 
 	UFUNCTION(Client, Reliable)
 	void ClientSnapshotChunk(int32 InTravelId, int32 RawSize, int32 TotalSize, const TArray<uint8>& Data);
@@ -150,11 +151,20 @@ private:
 	void FailTravel(const FString& Reason);
 	/** Teleports the pawn; false if there is no pawn yet (retried when it arrives). */
 	bool PlacePawnAtArrival();
-	bool StartTravelInternal(FName WorldNode, FName InArrivalPortal, int32 InArrivalIndex, const TOptional<FTransform>& InArrivalLocal);
+	bool StartTravelInternal(FName WorldNode, FName InArrivalPortal, int32 InArrivalIndex, const TOptional<FTransform>& InArrivalLocal, float DepartureDelay);
 	/** Where the pawn stands on arrival: the explicit local arrival if there is one, else the arrival anchor lifted by the pawn's half height. */
 	bool GetPawnArrival(const APawn& Pawn, FVector& OutLocation, FRotator& OutRotation) const;
 	void FreezePawn(APawn* Pawn);
 	void UnfreezePawn(APawn* Pawn);
+	/** Server and owning client: calls Depart now or after Delay seconds. */
+	void ScheduleDeparture(float Delay);
+	/** The departure delay is over: hides the pawn and fades out the screen. */
+	void Depart();
+	/**
+	 * Server: the player no longer counts as being in the source instance, which hides it and lets it go dormant.
+	 * For a local player only once the screen is black, or it would see the map disappear.
+	 */
+	void LeaveSource();
 
 	// --- Owning client (local presentation) -------------------------------------------------------------------------
 	void BeginTravelPresentation();
@@ -183,6 +193,8 @@ private:
 	bool bDestinationReady = false;
 	bool bClientReady = false;
 	bool bPendingArrival = false;
+	/** False during the departure delay: the pawn is still visible where it stood. */
+	bool bDeparted = false;
 
 	// Server, remote player.
 	bool bClientAcked = false;
@@ -221,4 +233,7 @@ private:
 	TObjectPtr<UUserWidget> LoadingWidget;
 
 	FTimerHandle FadeTimer;
+	FTimerHandle DepartureTimer;
+	/** FPlatformTime when the pawn departs. */
+	double DepartureSeconds = 0.0;
 };

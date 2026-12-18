@@ -225,6 +225,9 @@ public:
 	/** Moves the player's membership to WorldNode (None = no instance). Drives Active/Dormant. */
 	void SetPlayerInstance(APlayerController* Player, FName WorldNode);
 
+	/** Server: whether the node has a slot or can get one without unloading a map somebody is in. */
+	bool HasSlotFor(FName WorldNode) const;
+
 	UFUNCTION(BlueprintPure, Category = "MapForge|Session")
 	FName GetPlayerInstance(const APlayerController* Player) const;
 
@@ -270,9 +273,10 @@ public:
 	/**
 	 * Party travel with a ready check (server): every player is asked; when all accept, everyone travels the link.
 	 * A decline or the timeout cancels it.
+	 * Portal (optional) is the one they leave through: it plays its effect and delays the departure.
 	 * Returns false if one is already running.
 	 */
-	bool StartReadyCheck(APlayerController* Instigator, const FMapForgeRolledLink& Link);
+	bool StartReadyCheck(APlayerController* Instigator, const FMapForgeRolledLink& Link, AMapForgePortal* Portal = nullptr);
 
 	/** A player's answer to the running ready check (server). */
 	void AnswerReadyCheck(APlayerController* Player, bool bAccept);
@@ -497,6 +501,7 @@ private:
 		bool bActive = false;
 		FMapForgeRolledLink Link;
 		TWeakObjectPtr<APlayerController> Instigator;
+		TWeakObjectPtr<AMapForgePortal> Portal;
 		TArray<TWeakObjectPtr<APlayerController>> Participants;
 		TArray<TWeakObjectPtr<APlayerController>> Accepted;
 		double Deadline = 0.0;

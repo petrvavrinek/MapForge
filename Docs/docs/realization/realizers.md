@@ -211,11 +211,13 @@ Room Kit: assembles a room-kit dungeon (FMapLayout::Rooms, from Place Room Modul
 
 *Runs on:* Server / standalone (replicated). *Stage:* Full.
 
-Spawns an AMapForgePortal for every layout portal, on the ground, with the theme's MapForge.Theme.Portal mesh (or a placeholder pad). The destination and locked state come from the session's rolled world. Server / standalone only: clients receive the portals through replication.
+Spawns an AMapForgePortal for every layout portal, on the ground, with the theme's MapForge.Theme.Portal mesh (or a placeholder pad). Portal Class replaces it with a Blueprint child that has its [own look and effects](../worlds/travel-and-portals.md#your-own-portal). The destination and locked state come from the session's rolled world. Server / standalone only: clients receive the portals through replication.
 
-| Setting       | Type  | Default | Description                                 |
-| ------------- | ----- | ------- | ------------------------------------------- |
-| Height Offset | float | 0       | Lifts the portal above the heightfield, cm. |
+| Setting       | Type  | Default | Description                                                                                             |
+| ------------- | ----- | ------- | ------------------------------------------------------------------------------------------------------- |
+| Height Offset | float | 0       | Lifts the portal above the heightfield, cm.                                                             |
+| Portal Class  | class | None    | Portal to spawn: a Blueprint child of MapForgePortal with its own look. None = the plain portal.        |
+| Portal Class By Destination | map | empty | Portal to spawn when the link leads to a map of that Map Type, instead of Portal Class.            |
 
 ## NavMesh
 

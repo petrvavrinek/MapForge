@@ -2,6 +2,8 @@
 
 #include "Engine/StaticMesh.h"
 #include "MapForgeGameplayTags.h"
+#include "MapForgeMapType.h"
+#include "MapForgeModule.h"
 #include "MapForgeSubsystem.h"
 #include "Realization/MapForgeInstance.h"
 #include "Realization/MapForgeTheme.h"
@@ -16,6 +18,11 @@ void UMapForgeRealizer_Portals::GetThemeEntries(TArray<FMapForgeThemeEntryUse>& 
 void UMapForgeRealizer_Portals::Prepare(FMapForgePrepareContext& Ctx)
 {
 	MeshPath.Reset();
+	Ctx.RequestAsset(PortalClass.ToSoftObjectPath());
+	for (const TPair<TSoftObjectPtr<UMapForgeMapType>, TSoftClassPtr<AMapForgePortal>>& Pair : PortalClassByDestination)
+	{
+		Ctx.RequestAsset(Pair.Value.ToSoftObjectPath());
+	}
 	if (const FMapForgeThemeMeshSet* Set = Ctx.Theme ? Ctx.Theme->FindMeshSet(MapForgeTags::Theme_Portal) : nullptr)
 	{
 		if (!Set->Meshes.IsEmpty())
@@ -43,17 +50,36 @@ EMapForgeApplyResult UMapForgeRealizer_Portals::Apply(FMapForgeApplyContext& Ctx
 	{
 		const FVector2D P = UE::MapForge::NodeUtil::Pos2D(Portal.Transform);
 		const FTransform Local(Portal.Transform.GetRotation(), FVector(P.X, P.Y, Ctx.Layout.HeightField.SampleHeight(P) + HeightOffset));
-		AMapForgePortal* Actor = Cast<AMapForgePortal>(SpawnActor(Ctx, AMapForgePortal::StaticClass(), Local,
+		const FMapForgeRolledLink* Link = Subsystem && !Node.IsNone() ? Subsystem->FindLink(Node, Portal.Key) : nullptr;
+		const FMapForgeRolledNode* Destination = Link ? Subsystem->GetRolledWorld().FindNode(Link->ToNode) : nullptr;
+		AMapForgePortal* Actor = Cast<AMapForgePortal>(SpawnActor(Ctx, FindPortalClass(Destination ? Destination->MapType : nullptr), Local,
 			FString::Printf(TEXT("Portal_%s_%s"), *Node.ToString(), *Portal.Key.ToString())));
 		if (!Actor)
 		{
 			continue;
 		}
-		const FMapForgeRolledLink* Link = Subsystem && !Node.IsNone() ? Subsystem->FindLink(Node, Portal.Key) : nullptr;
 		Actor->InitPortal(Node, Portal.Key, Link, Mesh);
 		Portals.Add(Actor);
 	}
 	return EMapForgeApplyResult::Done;
+}
+
+UClass* UMapForgeRealizer_Portals::FindPortalClass(const UMapForgeMapType* DestinationType) const
+{
+	const TSoftClassPtr<AMapForgePortal>* ByDestination = DestinationType ? PortalClassByDestination.Find(TSoftObjectPtr<UMapForgeMapType>(DestinationType)) : nullptr;
+	for (const TSoftClassPtr<AMapForgePortal>* Candidate : { ByDestination, &PortalClass })
+	{
+		if (!Candidate || Candidate->IsNull())
+		{
+			continue;
+		}
+		if (UClass* Class = Candidate->Get())
+		{
+			return Class;
+		}
+		UE_LOG(LogMapForge, Warning, TEXT("Portals: the portal class %s did not load."), *Candidate->ToString());
+	}
+	return AMapForgePortal::StaticClass();
 }
 
 void UMapForgeRealizer_Portals::ResetPreparedData()

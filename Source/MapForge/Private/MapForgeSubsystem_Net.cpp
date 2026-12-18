@@ -26,6 +26,7 @@
 #include "Tasks/Task.h"
 #include "UObject/PropertyIterator.h"
 #include "UObject/UnrealType.h"
+#include "World/MapForgePortal.h"
 #include "World/MapForgeTravelComponent.h"
 
 bool FMapForgeInstanceNetInfo::SameInputs(const FMapForgeInstanceNetInfo& Other) const
@@ -713,7 +714,7 @@ void UMapForgeSubsystem::TickClientInstances()
 // ---------------------------------------------------------------------------------------------------------------------
 // Ready check (server)
 
-bool UMapForgeSubsystem::StartReadyCheck(APlayerController* Instigator, const FMapForgeRolledLink& Link)
+bool UMapForgeSubsystem::StartReadyCheck(APlayerController* Instigator, const FMapForgeRolledLink& Link, AMapForgePortal* Portal)
 {
 	if (ReadyCheck.bActive)
 	{
@@ -723,6 +724,7 @@ bool UMapForgeSubsystem::StartReadyCheck(APlayerController* Instigator, const FM
 	ReadyCheck.bActive = true;
 	ReadyCheck.Link = Link;
 	ReadyCheck.Instigator = Instigator;
+	ReadyCheck.Portal = Portal;
 	const float Timeout = UMapForgeSettings::Get().ReadyCheckTimeoutSeconds;
 	ReadyCheck.Deadline = FPlatformTime::Seconds() + Timeout;
 	const FString Prompt = FString::Printf(TEXT("%s wants to enter %s."), Instigator && Instigator->PlayerState ? *Instigator->PlayerState->GetPlayerName() : TEXT("A player"), *Link.ToNode.ToString());
@@ -791,6 +793,12 @@ void UMapForgeSubsystem::FinishReadyCheck(bool bPassed, const FString& Reason)
 	const FReadyCheckState Finished = MoveTemp(ReadyCheck);
 	ReadyCheck = FReadyCheckState();
 	UE_VLOG_UELOG(this, LogMapForge, Log, TEXT("Ready check for %s: %s %s"), *Finished.Link.ToNode.ToString(), bPassed ? TEXT("passed") : TEXT("cancelled."), *Reason);
+	AMapForgePortal* Portal = Finished.Portal.Get();
+	const float DepartureDelay = Portal ? Portal->DepartureDelay : 0.f;
+	if (bPassed && Portal)
+	{
+		Portal->MulticastPortalUsed();
+	}
 	int32 Index = 0;
 	for (const TWeakObjectPtr<APlayerController>& Weak : Finished.Participants)
 	{
@@ -804,7 +812,7 @@ void UMapForgeSubsystem::FinishReadyCheck(bool bPassed, const FString& Reason)
 		if (bPassed)
 		{
 			// Whole party (all players), wherever they are.
-			Travel->StartTravel(Finished.Link.ToNode, Finished.Link.ToPortal, Index++);
+			Travel->StartTravel(Finished.Link.ToNode, Finished.Link.ToPortal, Index++, DepartureDelay);
 		}
 	}
 }

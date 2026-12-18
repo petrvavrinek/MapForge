@@ -9,6 +9,7 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/SpringArmComponent.h"
 #include "MapForgeMapType.h"
 #include "MapForgeModule.h"
 #include "MapForgeSettings.h"
@@ -59,6 +60,31 @@ namespace UE::MapForge::TravelPrivate
 		}
 		const float HalfHeight = Pawn.GetSimpleCollisionHalfHeight();
 		return HalfHeight > 0.f ? HalfHeight : Pawn.GetDefaultHalfHeight();
+	}
+
+	/** Ends the camera lag of the pawn's spring arms after a teleport: the camera would glide through the empty space between two instances. */
+	static void SnapCamera(const APawn& Pawn)
+	{
+		TInlineComponentArray<USpringArmComponent*> Arms(&Pawn);
+		for (USpringArmComponent* Arm : Arms)
+		{
+			if (Arm->IsRegistered() && (Arm->bEnableCameraLag || Arm->bEnableCameraRotationLag))
+			{
+				// One update without lag makes the current location the one the lag continues from.
+				const bool bLag = Arm->bEnableCameraLag;
+				const bool bRotationLag = Arm->bEnableCameraRotationLag;
+				Arm->bEnableCameraLag = false;
+				Arm->bEnableCameraRotationLag = false;
+				Arm->TickComponent(0.f, LEVELTICK_All, nullptr);
+				Arm->bEnableCameraLag = bLag;
+				Arm->bEnableCameraRotationLag = bRotationLag;
+			}
+		}
+		const APlayerController* PC = Cast<APlayerController>(Pawn.GetController());
+		if (PC && PC->PlayerCameraManager)
+		{
+			PC->PlayerCameraManager->SetGameCameraCutThisFrame();
+		}
 	}
 
 	static TAutoConsoleVariable<bool> CVarForceSnapshot(TEXT("MapForge.Net.ForceSnapshot"), false,
@@ -232,6 +258,7 @@ void UMapForgeTravelComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (const UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(FadeTimer);
+		World->GetTimerManager().ClearTimer(DepartureTimer);
 	}
 	if (bTravelling)
 	{
@@ -259,7 +286,8 @@ AMapForgePortal* UMapForgeTravelComponent::FindNearestPortalInRange() const
 	double BestDistance = TNumericLimits<double>::Max();
 	for (TActorIterator<AMapForgePortal> It(GetWorld()); It; ++It)
 	{
-		if (It->IsInUseRange(Pawn))
+		// One placed by hand belongs to no map and leads nowhere.
+		if (!It->GetWorldNode().IsNone() && It->IsInUseRange(Pawn))
 		{
 			const double Distance = FVector::DistSquared(It->GetActorLocation(), Pawn->GetActorLocation());
 			if (Distance < BestDistance)
@@ -409,17 +437,17 @@ void UMapForgeTravelComponent::ClientShowMessage_Implementation(const FString& M
 // ---------------------------------------------------------------------------------------------------------------------
 // Server
 
-bool UMapForgeTravelComponent::StartTravel(FName WorldNode, FName InArrivalPortal, int32 InArrivalIndex)
+bool UMapForgeTravelComponent::StartTravel(FName WorldNode, FName InArrivalPortal, int32 InArrivalIndex, float DepartureDelay)
 {
-	return StartTravelInternal(WorldNode, InArrivalPortal, InArrivalIndex, TOptional<FTransform>());
+	return StartTravelInternal(WorldNode, InArrivalPortal, InArrivalIndex, TOptional<FTransform>(), DepartureDelay);
 }
 
 bool UMapForgeTravelComponent::StartTravelToLocation(FName WorldNode, const FVector& LocalLocation, float LocalYaw, int32 InArrivalIndex)
 {
-	return StartTravelInternal(WorldNode, NAME_None, InArrivalIndex, FTransform(FRotator(0.0, LocalYaw, 0.0), LocalLocation));
+	return StartTravelInternal(WorldNode, NAME_None, InArrivalIndex, FTransform(FRotator(0.0, LocalYaw, 0.0), LocalLocation), 0.f);
 }
 
-bool UMapForgeTravelComponent::StartTravelInternal(FName WorldNode, FName InArrivalPortal, int32 InArrivalIndex, const TOptional<FTransform>& InArrivalLocal)
+bool UMapForgeTravelComponent::StartTravelInternal(FName WorldNode, FName InArrivalPortal, int32 InArrivalIndex, const TOptional<FTransform>& InArrivalLocal, float DepartureDelay)
 {
 	APlayerController* PC = GetPlayerController();
 	UMapForgeSubsystem* Subsystem = UMapForgeSubsystem::Get(this);
@@ -452,16 +480,19 @@ bool UMapForgeTravelComponent::StartTravelInternal(FName WorldNode, FName InArri
 	{
 		UE_VLOG_LOCATION(PC, LogMapForge, Log, Pawn->GetActorLocation(), 80.f, FColor::Orange, TEXT("Travel #%d starts at %s"), ThisTravel, *SourceNode.ToString());
 	}
-	// The destination stays alive while we travel; the source may go dormant.
+	// The destination stays alive while we travel; the source may go dormant once the player is gone (LeaveSource).
 	Subsystem->AddTraveller(PC, WorldNode);
-	Subsystem->SetPlayerInstance(PC, NAME_None);
+	if (!Subsystem->HasSlotFor(WorldNode))
+	{
+		// At the instance cap the destination needs the source's slot now: no time for a departure effect.
+		DepartureDelay = 0.f;
+		LeaveSource();
+	}
+	bDeparted = DepartureDelay <= 0.f;
 	FreezePawn(PC->GetPawn());
 
 	const bool bRemote = IsRemoteClientTravel();
-	if (!bRemote)
-	{
-		BeginTravelPresentation(); // The local machine renders the server's own instance.
-	}
+	ScheduleDeparture(DepartureDelay);
 
 	TWeakObjectPtr<UMapForgeTravelComponent> WeakThis(this);
 	Subsystem->RequestInstance(WorldNode, [WeakThis, ThisTravel](AMapForgeInstance* Instance)
@@ -475,7 +506,7 @@ bool UMapForgeTravelComponent::StartTravelInternal(FName WorldNode, FName InArri
 	if (bRemote && bTravelling && TravelId == ThisTravel)
 	{
 		LastBeginTravelSent = FPlatformTime::Seconds();
-		ClientBeginTravel(ThisTravel, Subsystem->MakeNetInfo(WorldNode), SourceNode);
+		ClientBeginTravel(ThisTravel, Subsystem->MakeNetInfo(WorldNode), SourceNode, DepartureDelay);
 	}
 	return true;
 }
@@ -492,7 +523,7 @@ void UMapForgeTravelComponent::OnDestinationReady(AMapForgeInstance* Instance, i
 		return;
 	}
 	bDestinationReady = true;
-	if (IsRemoteClientTravel())
+	if (IsRemoteClientTravel() && bDeparted)
 	{
 		PlaceFrozenPawnAtArrival();
 	}
@@ -654,6 +685,7 @@ void UMapForgeTravelComponent::TryCompleteTravel()
 				*Destination.ToString(), Info.Seed, *UE::MapForge::LayoutHashToString(Info.LayoutHash), *UE::MapForge::LayoutHashToString(ClientCollisionHash), *UE::MapForge::LayoutHashToString(ServerCollision));
 		}
 	}
+	GetWorld()->GetTimerManager().ClearTimer(DepartureTimer);
 	if (!PlacePawnAtArrival())
 	{
 		// No pawn yet (e.g. a player that just joined): the tick places it once it has one.
@@ -689,6 +721,7 @@ void UMapForgeTravelComponent::FailTravel(const FString& Reason)
 	APlayerController* PC = GetPlayerController();
 	UE_VLOG_UELOG(GetOwner(), LogMapForge, Warning, TEXT("%s: travel to %s failed: %s"), *GetNameSafe(PC), *Destination.ToString(), *Reason);
 	bTravelling = false;
+	GetWorld()->GetTimerManager().ClearTimer(DepartureTimer);
 	if (UMapForgeSubsystem* Subsystem = UMapForgeSubsystem::Get(this))
 	{
 		Subsystem->RemoveTraveller(PC, Destination);
@@ -739,6 +772,7 @@ bool UMapForgeTravelComponent::PlacePawnAtArrival()
 		Movement->StopMovementImmediately();
 	}
 	PC->SetControlRotation(Rotation);
+	UE::MapForge::TravelPrivate::SnapCamera(*Pawn);
 	return true;
 }
 
@@ -787,7 +821,7 @@ void UMapForgeTravelComponent::FreezePawn(APawn* Pawn)
 	 * Hidden, frozen, invulnerable and out of reach until the destination is ready: no falling through terrain that is not built yet, no getting hit on a
 	 * loading screen.
 	 */
-	Pawn->SetActorHiddenInGame(true);
+	Pawn->SetActorHiddenInGame(bDeparted || bSavedHidden); // Depart hides it after the departure delay.
 	Pawn->SetActorEnableCollision(false);
 	Pawn->SetCanBeDamaged(false);
 	if (ACharacter* Character = Cast<ACharacter>(Pawn))
@@ -805,6 +839,53 @@ void UMapForgeTravelComponent::FreezePawn(APawn* Pawn)
 	if (APlayerController* PC = GetPlayerController())
 	{
 		PC->SetIgnoreMoveInput(true);
+	}
+}
+
+void UMapForgeTravelComponent::ScheduleDeparture(float Delay)
+{
+	UWorld* World = GetWorld();
+	DepartureSeconds = FPlatformTime::Seconds() + FMath::Max(Delay, 0.f);
+	if (Delay > 0.f && World)
+	{
+		World->GetTimerManager().SetTimer(DepartureTimer, FTimerDelegate::CreateUObject(this, &UMapForgeTravelComponent::Depart), Delay, false);
+	}
+	else
+	{
+		Depart();
+	}
+}
+
+void UMapForgeTravelComponent::Depart()
+{
+	if (!bTravelling)
+	{
+		return;
+	}
+	bDeparted = true;
+	if (APawn* Pawn = FrozenPawn.Get())
+	{
+		Pawn->SetActorHiddenInGame(true);
+	}
+	if (!IsRemoteClientTravel())
+	{
+		BeginTravelPresentation(); // The owning client, or the local machine that renders the server's own instance.
+	}
+	else
+	{
+		LeaveSource();
+		if (bDestinationReady)
+		{
+			PlaceFrozenPawnAtArrival();
+		}
+	}
+}
+
+void UMapForgeTravelComponent::LeaveSource()
+{
+	if (UMapForgeSubsystem* Subsystem = bTravelling ? UMapForgeSubsystem::Get(this) : nullptr)
+	{
+		Subsystem->SetPlayerInstance(GetPlayerController(), NAME_None);
 	}
 }
 
@@ -850,7 +931,7 @@ void UMapForgeTravelComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 			if (UMapForgeSubsystem* Subsystem = UMapForgeSubsystem::Get(this))
 			{
 				LastBeginTravelSent = FPlatformTime::Seconds();
-				ClientBeginTravel(TravelId, Subsystem->MakeNetInfo(Destination), SourceNode);
+				ClientBeginTravel(TravelId, Subsystem->MakeNetInfo(Destination), SourceNode, float(FMath::Max(DepartureSeconds - FPlatformTime::Seconds(), 0.0)));
 			}
 		}
 	}
@@ -912,6 +993,7 @@ void UMapForgeTravelComponent::OnFadeOutFinished()
 	if (GetOwner()->HasAuthority())
 	{
 		// Standalone / listen host: ready once the screen is black (the destination is the server's own instance).
+		LeaveSource();
 		bClientReady = true;
 		TryCompleteTravel();
 	}
@@ -928,13 +1010,15 @@ void UMapForgeTravelComponent::EndTravelPresentation(bool bArrived, const FStrin
 	if (const UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(FadeTimer);
+		World->GetTimerManager().ClearTimer(DepartureTimer);
 	}
 	if (LoadingWidget)
 	{
 		LoadingWidget->RemoveFromParent();
 		LoadingWidget = nullptr;
 	}
-	if (PC && PC->IsLocalPlayerController() && PC->PlayerCameraManager)
+	// Not if it failed during the departure delay: the screen never went black.
+	if (bDeparted && PC && PC->IsLocalPlayerController() && PC->PlayerCameraManager)
 	{
 		PC->PlayerCameraManager->StartCameraFade(1.f, 0.f, UMapForgeSettings::Get().FadeSeconds, FLinearColor::Black, false, false);
 	}
@@ -958,7 +1042,7 @@ void UMapForgeTravelComponent::ShowMessage(const FText& Message)
 // ---------------------------------------------------------------------------------------------------------------------
 // Owning client of a remote travel
 
-void UMapForgeTravelComponent::ClientBeginTravel_Implementation(int32 InTravelId, const FMapForgeInstanceNetInfo& Info, FName FromNode)
+void UMapForgeTravelComponent::ClientBeginTravel_Implementation(int32 InTravelId, const FMapForgeInstanceNetInfo& Info, FName FromNode, float DepartureDelay)
 {
 	ServerAckBeginTravel(InTravelId);
 	if (InTravelId <= TravelId)
@@ -984,9 +1068,10 @@ void UMapForgeTravelComponent::ClientBeginTravel_Implementation(int32 InTravelId
 	TravelStartSeconds = FPlatformTime::Seconds();
 	UE_VLOG_UELOG(GetOwner(), LogMapForge, Log, TEXT("%s: travelling %s -> %s (client copy, seed %d, slot %d)"), *GetNameSafe(PC), *FromNode.ToString(), *Info.WorldNode.ToString(), Info.Seed, Info.Slot);
 
+	bDeparted = DepartureDelay <= 0.f;
 	FreezePawn(PC->GetPawn());
 	Subsystem->SetLocalPlayerNodes(FromNode, Info.WorldNode);
-	BeginTravelPresentation();
+	ScheduleDeparture(DepartureDelay);
 
 	TWeakObjectPtr<UMapForgeTravelComponent> WeakThis(this);
 	const int32 ThisTravel = InTravelId;
@@ -1091,6 +1176,7 @@ void UMapForgeTravelComponent::ClientEndTravel_Implementation(int32 InTravelId, 
 		{
 			PC->SetControlRotation(FRotator(0.0, Rotation.Yaw, 0.0));
 		}
+		UE::MapForge::TravelPrivate::SnapCamera(*Pawn);
 	}
 	if (UMapForgeSubsystem* Subsystem = UMapForgeSubsystem::Get(this))
 	{
