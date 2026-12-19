@@ -160,6 +160,8 @@ private:
 	void ScheduleDeparture(float Delay);
 	/** The departure delay is over: hides the pawn and fades out the screen. */
 	void Depart();
+	/** Sets the pawn's hidden state and tells a pawn that implements IMapForgeTravelPawn. */
+	void SetPawnHidden(APawn& Pawn, bool bHidden);
 	/**
 	 * Server: the player no longer counts as being in the source instance, which hides it and lets it go dormant.
 	 * For a local player only once the screen is black, or it would see the map disappear.

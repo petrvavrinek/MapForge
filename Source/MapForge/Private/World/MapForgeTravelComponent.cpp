@@ -18,6 +18,7 @@
 #include "TimerManager.h"
 #include "World/MapForgeLoadingScreen.h"
 #include "World/MapForgePortal.h"
+#include "World/MapForgeTravelPawn.h"
 #include "Layout/MapForgeLayout.h"
 #include "Layout/MapForgeLayoutHash.h"
 #include "VisualLogger/VisualLogger.h"
@@ -821,7 +822,7 @@ void UMapForgeTravelComponent::FreezePawn(APawn* Pawn)
 	 * Hidden, frozen, invulnerable and out of reach until the destination is ready: no falling through terrain that is not built yet, no getting hit on a
 	 * loading screen.
 	 */
-	Pawn->SetActorHiddenInGame(bDeparted || bSavedHidden); // Depart hides it after the departure delay.
+	SetPawnHidden(*Pawn, bDeparted || bSavedHidden); // Depart hides it after the departure delay.
 	Pawn->SetActorEnableCollision(false);
 	Pawn->SetCanBeDamaged(false);
 	if (ACharacter* Character = Cast<ACharacter>(Pawn))
@@ -839,6 +840,15 @@ void UMapForgeTravelComponent::FreezePawn(APawn* Pawn)
 	if (APlayerController* PC = GetPlayerController())
 	{
 		PC->SetIgnoreMoveInput(true);
+	}
+}
+
+void UMapForgeTravelComponent::SetPawnHidden(APawn& Pawn, bool bHidden)
+{
+	Pawn.SetActorHiddenInGame(bHidden);
+	if (Pawn.Implements<UMapForgeTravelPawn>())
+	{
+		IMapForgeTravelPawn::Execute_OnTravelHiddenChanged(&Pawn, bHidden);
 	}
 }
 
@@ -865,7 +875,7 @@ void UMapForgeTravelComponent::Depart()
 	bDeparted = true;
 	if (APawn* Pawn = FrozenPawn.Get())
 	{
-		Pawn->SetActorHiddenInGame(true);
+		SetPawnHidden(*Pawn, true);
 	}
 	if (!IsRemoteClientTravel())
 	{
@@ -896,7 +906,7 @@ void UMapForgeTravelComponent::UnfreezePawn(APawn* Pawn)
 		return;
 	}
 	FrozenPawn.Reset();
-	Pawn->SetActorHiddenInGame(bSavedHidden);
+	SetPawnHidden(*Pawn, bSavedHidden);
 	Pawn->SetActorEnableCollision(bSavedCollision);
 	Pawn->SetCanBeDamaged(bSavedCanBeDamaged);
 	if (ACharacter* Character = Cast<ACharacter>(Pawn))
