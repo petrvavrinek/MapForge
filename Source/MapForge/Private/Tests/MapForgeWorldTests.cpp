@@ -12,11 +12,14 @@
 #include "MapForgeSettings.h"
 #include "MapForgeSubsystem.h"
 #include "MapForgeTestPortal.h"
+#include "Minimap/MapForgeMinimapSubsystem.h"
+#include "Nodes/MapForgeNodes_Topology.h"
 #include "Misc/AutomationTest.h"
 #include "Realization/MapForgeInstance.h"
 #include "Realization/MapForgeRealizer_Anchors.h"
 #include "Realization/MapForgeRealizer_Portals.h"
 #include "Realization/MapForgeRealizer_Terrain.h"
+#include "TimerManager.h"
 #include "UObject/Package.h"
 #include "UObject/StrongObjectPtr.h"
 #include "GameFramework/DefaultPawn.h"
@@ -24,6 +27,7 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "World/MapForgeTravelComponent.h"
 #include "World/MapForgeLinkConditions.h"
+#include "World/MapForgeNetworkRules.h"
 #include "World/MapForgePortal.h"
 #include "World/MapForgeWorldAsset.h"
 #include "World/MapForgeSessionSave.h"
@@ -967,6 +971,464 @@ bool FMapForgeWorldSaveLoadTest::RunTest(const FString& Parameters)
 	FTransform Start;
 	Subsystem->GetArrivalTransform(TEXT("N0"), NAME_None, 0, Start);
 	TestTrue(TEXT("Player arrives at the player start instead"), FVector::Dist2D(Pawn->GetActorLocation(), Start.GetLocation()) < 10.0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMapForgeWorldSessionOptionsTest, "MapForge.World.SessionOptions", UE::MapForge::WorldTests::TestFlags)
+bool FMapForgeWorldSessionOptionsTest::RunTest(const FString& Parameters)
+{
+	// Rolling only, nothing is generated.
+	using namespace UE::MapForge::WorldTests;
+	FForestSetup Setup(*this);
+	const UMapForgeGraph* Graph = Setup.Graph.Get();
+	// N0 (persistent) -> N1 -> N2 -> N3, and a locked shortcut N1 -> N3 that must not make N3 closer.
+	TStrongObjectPtr<UMapForgeWorldAsset> World = MakeChainWorld(Setup.MapType.Get(), 4);
+	World->Nodes[0].bPersistent = true;
+	World->Nodes[2].VariableOverrides.SetNumber(Graph, TEXT("AreaLevel"), 10.0);
+	FMapForgeWorldLink& Shortcut = World->Links.AddDefaulted_GetRef();
+	Shortcut.FromNode = TEXT("N1");
+	Shortcut.FromPortal = TEXT("Shortcut");
+	Shortcut.ToNode = TEXT("N3");
+	Shortcut.ToPortal = TEXT("Shortcut");
+	Shortcut.Conditions.Add(FInstancedStruct::Make(FMapForgeCondition_InstanceFlag()));
+	for (const TCHAR* Parent : { TEXT("N0"), TEXT("N2") })
+	{
+		FMapForgeSideAreaRules& Rules = World->SideAreas.AddDefaulted_GetRef();
+		Rules.Node = Parent;
+		FMapForgeSideAreaRule& Rule = Rules.Rules.AddDefaulted_GetRef();
+		Rule.MinCount = 1;
+		Rule.MaxCount = 4;
+		for (const TCHAR* Name : { TEXT("Cave"), TEXT("Ruin") })
+		{
+			FMapForgeSideAreaChoice& Choice = Rule.Pool.AddDefaulted_GetRef();
+			Choice.Name = Name;
+			Choice.MapType = Setup.MapType.Get();
+		}
+	}
+
+	const TMap<FName, double> Progress = World->GetNodeProgress();
+	TestEqual(TEXT("The first map after the persistent one is the start of the way"), Progress.FindRef(TEXT("N1")), 0.0);
+	TestEqual(TEXT("N2 is half way"), Progress.FindRef(TEXT("N2")), 0.5);
+	TestEqual(TEXT("N3 is the end, in spite of the shortcut"), Progress.FindRef(TEXT("N3")), 1.0);
+
+	auto GetNumber = [&](const FMapForgeRolledWorld& Rolled, const FName Node, const FName Variable)
+	{
+		const FMapForgeRolledNode* Found = Rolled.FindNode(Node);
+		const FMapForgeValueRef Value = Found ? Found->VariableOverrides.Find(Graph->FindVariable(Variable)->ID) : FMapForgeValueRef();
+		return Value.Property ? Value.ToNumber() : -1.0;
+	};
+	FMapForgeSessionOptions Options;
+	FMapForgeSessionVariable& Level = Options.Variables.AddDefaulted_GetRef();
+	Level.Name = TEXT("AreaLevel");
+	Level.Operation = EMapForgeSessionVariableOp::Add;
+	Level.Value = 4.0;
+	Level.bUseEndValue = true;
+	Level.EndValue = 8.0;
+	FMapForgeSessionVariable& Size = Options.Variables.AddDefaulted_GetRef();
+	Size.Name = TEXT("MapSize");
+	Size.Operation = EMapForgeSessionVariableOp::Add;
+	Size.Value = 1000.0;
+	FMapForgeSessionVariable& Camps = Options.Variables.AddDefaulted_GetRef();
+	Camps.Name = TEXT("CampCount");
+	Camps.Value = 9.0;
+	FMapForgeSessionVariable& Unknown = Options.Variables.AddDefaulted_GetRef();
+	Unknown.Name = TEXT("NoSuchVariable");
+	AddExpectedMessage(TEXT("NoSuchVariable"), EAutomationExpectedMessageFlags::Contains, 1);
+	const FMapForgeRolledWorld Rolled = World->RollWithOptions(5, Options);
+	AddInfo(Rolled.ToString());
+
+	TestEqual(TEXT("Add starts from the graph's default (1)"), GetNumber(Rolled, TEXT("N1"), TEXT("AreaLevel")), 5.0);
+	TestEqual(TEXT("... or from the node's override"), GetNumber(Rolled, TEXT("N2"), TEXT("AreaLevel")), 16.0);
+	TestEqual(TEXT("... and reaches the end value"), GetNumber(Rolled, TEXT("N3"), TEXT("AreaLevel")), 9.0);
+	TestEqual(TEXT("... or from the Map Type's override"), GetNumber(Rolled, TEXT("N1"), TEXT("MapSize")), 71000.0);
+	TestEqual(TEXT("Set replaces"), GetNumber(Rolled, TEXT("N3"), TEXT("CampCount")), 9.0);
+	TestEqual(TEXT("Persistent nodes are left alone"), GetNumber(Rolled, TEXT("N0"), TEXT("CampCount")), -1.0);
+	int32 Sides = 0;
+	for (const FMapForgeRolledNode& Node : Rolled.Nodes)
+	{
+		if (Node.Parent == TEXT("N2"))
+		{
+			++Sides;
+			TestEqual(TEXT("Side areas get the values of their parent's place"), GetNumber(Rolled, Node.Id, TEXT("AreaLevel")), 7.0);
+			TestFalse(TEXT("Side areas are never persistent"), Node.bPersistent);
+		}
+	}
+	TestTrue(TEXT("N2 has side areas"), Sides > 0);
+	TestEqual(TEXT("Options do not change the seeds"), Rolled.FindNode(TEXT("N3"))->Seed, World->Roll(5).FindNode(TEXT("N3"))->Seed);
+
+	// A persistent map keeps its side portals and what kind of map is behind them; the maps themselves are new.
+	auto GetSides = [](const FMapForgeRolledWorld& From, const FName Parent, TArray<int32>& OutSeeds)
+	{
+		FString Ids;
+		for (const FMapForgeRolledNode& Node : From.Nodes)
+		{
+			if (Node.Parent == Parent)
+			{
+				Ids += Node.Id.ToString() + TEXT(" ");
+				OutSeeds.Add(Node.Seed);
+			}
+		}
+		return Ids;
+	};
+	TSet<FString> PersistentSides, OtherSides;
+	TSet<int32> FirstSeeds;
+	for (int32 Seed = 0; Seed < 16; ++Seed)
+	{
+		const FMapForgeRolledWorld W = World->Roll(Seed);
+		TArray<int32> Seeds, Ignored;
+		PersistentSides.Add(GetSides(W, TEXT("N0"), Seeds));
+		OtherSides.Add(GetSides(W, TEXT("N2"), Ignored));
+		FirstSeeds.Add(Seeds.IsEmpty() ? 0 : Seeds[0]);
+	}
+	TestEqual(TEXT("The persistent map has the same side areas with every seed"), PersistentSides.Num(), 1);
+	TestEqual(TEXT("... with other maps in them"), FirstSeeds.Num(), 16);
+	TestTrue(TEXT("Other maps roll different ones"), OtherSides.Num() > 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMapForgeWorldNetworkRulesTest, "MapForge.World.NetworkRules", UE::MapForge::WorldTests::TestFlags)
+bool FMapForgeWorldNetworkRulesTest::RunTest(const FString& Parameters)
+{
+	using namespace UE::MapForge::WorldTests;
+
+	// The Forest graph with slots for more than one way in and out.
+	FForestSetup Forest(*this);
+	UMapForgeNode_PlacePortals* Portals = Cast<UMapForgeNode_PlacePortals>(Forest.Graph->FindNodeByName(TEXT("Portals")));
+	if (!TestNotNull(TEXT("The graph places portals"), Portals))
+	{
+		return false;
+	}
+	for (const TCHAR* Key : { TEXT("ExtraEntry"), TEXT("ExtraExit") })
+	{
+		FMapForgePortalSlot& Slot = Portals->Slots.AddDefaulted_GetRef();
+		Slot.Key = Key;
+		Slot.Count = 0;
+		TestTrue(*FString::Printf(TEXT("%s is bound"), Key), Forest.Graph->BindNumber(TEXT("Portals"), FString::Printf(TEXT("Slots[%d].Count"), Portals->Slots.Num() - 1),
+			FName(*FString::Printf(TEXT("%sCount"), Key)), 0.0));
+	}
+
+	TStrongObjectPtr<UMapForgeWorldAsset> World = MakeChainWorld(Forest.MapType.Get(), 2);
+	World->Links.Reset();
+	UMapForgeNetworkRules_Layered* Rules = NewObject<UMapForgeNetworkRules_Layered>(World.Get());
+	World->NetworkRules = Rules;
+	World->DestinationFormat = INVTEXT("{Name}, size {MapSize}");
+	Rules->FromNode = TEXT("N0");
+	Rules->ToNode = TEXT("N1");
+	Rules->MinLayers = 0;
+	Rules->MaxLayers = 4;
+	Rules->MinWidth = 1;
+	Rules->MaxWidth = 3;
+	for (const TCHAR* Name : { TEXT("Red"), TEXT("Green"), TEXT("Blue") })
+	{
+		FMapForgeSideAreaChoice& Choice = Rules->Pool.AddDefaulted_GetRef();
+		Choice.Name = Name;
+		Choice.MapType = Forest.MapType.Get();
+	}
+	Rules->MaxSideAreaMaps = 2;
+	FMapForgeSideAreaRule& Side = Rules->SideAreas.AddDefaulted_GetRef();
+	Side.MinCount = 1;
+	Side.MaxCount = 1;
+	FMapForgeSideAreaChoice& Cave = Side.Pool.AddDefaulted_GetRef();
+	Cave.Name = TEXT("Cave");
+	Cave.MapType = Forest.MapType.Get();
+
+	TArray<FString> Errors;
+	TArray<FString> Warnings;
+	World->Validate(Errors, Warnings);
+	TestEqual(*FString::Printf(TEXT("No errors (%s)"), *FString::Join(Errors, TEXT(" "))), Errors.Num(), 0);
+
+	const FMapForgeRolledWorld Smallest = World->Roll(1);
+	TestEqual(TEXT("Complexity 0 adds no map"), Smallest.Nodes.Num(), 2);
+	const FMapForgeRolledLink* Straight = Smallest.FindLink(TEXT("N0"), TEXT("MainExit"));
+	TestTrue(TEXT("Without layers the two maps are linked"), Straight && Straight->ToNode == TEXT("N1") && Straight->ToPortal == TEXT("Entry"));
+
+	int32 Problems = 0;
+	int32 Forks = 0;
+	int32 CrossLinks = 0;
+	int32 Twins = 0;
+	double Average[3] = {};
+	constexpr int32 NumSeeds = 300;
+	for (int32 Size = 0; Size < 3; ++Size)
+	{
+		FMapForgeSessionOptions Options;
+		Options.Complexity = Size * 0.5f;
+		for (int32 Seed = 0; Seed < NumSeeds; ++Seed)
+		{
+			const FMapForgeWorldNetwork Network = World->MakeNetwork(Seed, Options);
+			Average[Size] += double(Network.Nodes.Num()) / NumSeeds;
+			const TMap<FName, double> Progress = Network.GetNodeProgress();
+			TMap<FName, int32> Exits;
+			TMap<FName, int32> Entries;
+			TSet<FString> UsedPortals;
+			for (const FMapForgeWorldLink& Link : Network.Links)
+			{
+				++Exits.FindOrAdd(Link.FromNode);
+				++Entries.FindOrAdd(Link.ToNode);
+				for (const FString& Portal : { Link.FromNode.ToString() + TEXT(".") + Link.FromPortal.ToString(), Link.ToNode.ToString() + TEXT(".") + Link.ToPortal.ToString() })
+				{
+					bool bTwice = false;
+					UsedPortals.Add(Portal, &bTwice);
+					Problems += bTwice ? 1 : 0;
+				}
+				// Every link goes one layer on.
+				Problems += Progress[Link.ToNode] > Progress[Link.FromNode] ? 0 : 1;
+			}
+			TSet<FString> NamesInLayer;
+			for (const FMapForgeWorldNode& Node : Network.Nodes)
+			{
+				Problems += Node.Id == TEXT("N1") || Exits.Contains(Node.Id) ? 0 : 1;
+				Problems += Node.Id == TEXT("N0") || Entries.Contains(Node.Id) ? 0 : 1;
+				Forks += Exits.FindRef(Node.Id) > 1 ? 1 : 0;
+				bool bTwin = false;
+				NamesInLayer.Add(FString::Printf(TEXT("%s %.3f"), *Node.Name.ToString(), Progress[Node.Id]), &bTwin);
+				Twins += bTwin ? 1 : 0;
+				TArray<FName> Keys;
+				Node.MapType->GetPortalKeys(Node.VariableOverrides, Keys);
+				const int32 Expected = FMath::Max(Exits.FindRef(Node.Id), 1) + FMath::Max(Entries.FindRef(Node.Id), 1);
+				Problems += Keys.FilterByPredicate([](const FName Key) { return !Key.ToString().StartsWith(TEXT("Side")); }).Num() == Expected ? 0 : 1;
+			}
+			CrossLinks += Network.Links.Num() > Network.Nodes.Num() ? 1 : 0;
+			if (Size == 2)
+			{
+				Problems += Network.Nodes.Num() >= 6 ? 0 : 1;
+				Problems += World->RollWithOptions(Seed, Options).Nodes.FilterByPredicate([](const FMapForgeRolledNode& N) { return N.IsSideArea(); }).Num() == 2 ? 0 : 1;
+				Problems += World->RollWithOptions(Seed, Options).ToString() == World->RollWithOptions(Seed, Options).ToString() ? 0 : 1;
+			}
+		}
+	}
+	TestEqual(TEXT("Every network is linked in order, without dead ends or portals used twice"), Problems, 0);
+	TestEqual(TEXT("Maps side by side differ"), Twins, 0);
+	TestTrue(TEXT("Some ways fork"), Forks > 0);
+	TestTrue(TEXT("Some ways are linked with each other"), CrossLinks > 0);
+	TestTrue(*FString::Printf(TEXT("Complexity makes worlds larger (%.1f, %.1f, %.1f maps)"), Average[0], Average[1], Average[2]), Average[0] < Average[1] && Average[1] < Average[2]);
+
+	FMapForgeSessionOptions Large;
+	Large.Complexity = 1.f;
+	const FMapForgeRolledWorld Rolled = World->RollWithOptions(3, Large);
+
+	// Special maps: after the changes of the session, and always with a way past them.
+	Rules->MaxSpecialMaps = 2;
+	FMapForgeSessionVariable& Change = Rules->SpecialChanges.AddDefaulted_GetRef();
+	Change.Name = TEXT("MapSize");
+	Change.Operation = EMapForgeSessionVariableOp::Add;
+	Change.Value = 500.0;
+	FMapForgeSessionOptions Resized = Large;
+	FMapForgeSessionVariable& Size = Resized.Variables.AddDefaulted_GetRef();
+	Size.Name = TEXT("MapSize");
+	Size.Value = 60000.0;
+	const FGuid SizeId = Forest.Graph->FindVariable(TEXT("MapSize"))->ID;
+	int32 NumSpecial = 0;
+	int32 Forced = 0;
+	int32 WrongSizes = 0;
+	for (int32 Seed = 0; Seed < NumSeeds; ++Seed)
+	{
+		const FMapForgeWorldNetwork Network = World->MakeNetwork(Seed, Resized);
+		TSet<FName> Special;
+		for (const FMapForgeWorldNode& Node : Network.Nodes)
+		{
+			if (!Node.FinalChanges.IsEmpty())
+			{
+				Special.Add(Node.Id);
+			}
+		}
+		NumSpecial += Special.Num();
+		for (const FMapForgeWorldNode& Node : Network.Nodes)
+		{
+			const TArray<FMapForgeWorldLink> Ways = Network.Links.FilterByPredicate([&Node](const FMapForgeWorldLink& L) { return L.FromNode == Node.Id; });
+			Forced += !Ways.IsEmpty() && !Ways.ContainsByPredicate([&Special](const FMapForgeWorldLink& L) { return !Special.Contains(L.ToNode); }) ? 1 : 0;
+		}
+		for (const FMapForgeRolledNode& Node : World->RollWithOptions(Seed, Resized).Nodes)
+		{
+			WrongSizes += Node.VariableOverrides.Find(SizeId).ToNumber() == (Special.Contains(Node.Id) ? 60500.0 : 60000.0) ? 0 : 1;
+		}
+	}
+	TestTrue(*FString::Printf(TEXT("Most worlds have special maps (%d in %d)"), NumSpecial, NumSeeds), NumSpecial > NumSeeds);
+	TestEqual(TEXT("Nobody has to enter a special map"), Forced, 0);
+	TestEqual(TEXT("They change what the session set"), WrongSizes, 0);
+	const FMapForgeRolledWorld WithSpecial = World->RollWithOptions(3, Large);
+	TestTrue(TEXT("The rest of the world stays the same"), WithSpecial.Nodes.Num() == Rolled.Nodes.Num() && WithSpecial.Links.Num() == Rolled.Links.Num());
+	Rules->SpecialChanges[0].Name = TEXT("Nonsense");
+	Warnings.Reset();
+	World->Validate(Errors, Warnings);
+	TestTrue(TEXT("An unknown variable is a warning"), Warnings.ContainsByPredicate([](const FString& W) { return W.Contains(TEXT("Nonsense")); }));
+	Rules->SpecialChanges.Reset();
+	const FMapForgeRolledNode* Added = Rolled.Nodes.FindByPredicate([](const FMapForgeRolledNode& N) { return N.Id != TEXT("N0") && N.Id != TEXT("N1") && !N.IsSideArea(); });
+	if (TestNotNull(TEXT("There is a rolled map"), Added))
+	{
+		TestEqual(TEXT("Portals name the map and its variable"), World->DescribeNode(*Added).ToString(),
+			FText::Format(INVTEXT("{0}, size {1}"), FText::FromName(Added->Name), 70000.0).ToString());
+		World->DestinationFormat = INVTEXT("{Name}, {MapSize}|plural(one=tiny,other=large)");
+		TestEqual(TEXT("... or choose a word by it"), World->DescribeNode(*Added).ToString(), Added->Name.ToString() + TEXT(", large"));
+	}
+
+	// The network belongs to the session: a saved one comes back the same.
+	FTestWorld TestWorld;
+	FMapForgeSessionSave Save;
+	TestTrue(TEXT("The session starts"), TestWorld.Subsystem()->StartSessionWithOptions(World.Get(), 3, Large) && TestWorld.Subsystem()->ExportSession(Save));
+	TestWorld.Subsystem()->EndSession();
+	TestTrue(TEXT("The session loads"), TestWorld.Subsystem()->ImportSession(Save));
+	TestEqual(TEXT("A loaded session has the same network"), TestWorld.Subsystem()->GetRolledWorld().ToString(), Rolled.ToString());
+
+	Rules->ToNode = TEXT("Missing");
+	Errors.Reset();
+	World->Validate(Errors, Warnings);
+	TestTrue(TEXT("An unknown end is an error"), Errors.Num() > 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMapForgeWorldNextSessionTest, "MapForge.World.NextSession", UE::MapForge::WorldTests::TestFlags)
+bool FMapForgeWorldNextSessionTest::RunTest(const FString& Parameters)
+{
+	using namespace UE::MapForge::WorldTests;
+	FForestSetup Setup(*this);
+	TStrongObjectPtr<UMapForgeWorldAsset> First = MakeChainWorld(Setup.MapType.Get(), 2);
+	First->Nodes[0].bPersistent = true;
+	// The next world: the same N0, but its exit leads to a map with another id, and N1 is somewhere else.
+	TStrongObjectPtr<UMapForgeWorldAsset> Second = MakeChainWorld(Setup.MapType.Get(), 3);
+	Second->Nodes[0].bPersistent = true;
+	Second->RenameNode(TEXT("N1"), TEXT("Other"));
+	Second->RenameNode(TEXT("N2"), TEXT("N1"));
+	UMapForgeSettings* Settings = GetMutableDefault<UMapForgeSettings>();
+	TSettingScope<float> Fade(Settings->FadeSeconds, 0.f);
+
+	FTestWorld TestWorld;
+	UWorld* World = TestWorld.World;
+	UMapForgeSubsystem* Subsystem = TestWorld.Subsystem();
+	int32 Started = 0;
+	Subsystem->OnNextSessionStarted.AddLambda([&Started] { ++Started; });
+	FString Reason;
+	TestFalse(TEXT("Refused without a session"), Subsystem->StartNextSession(Second.Get(), 99, FMapForgeSessionOptions(), Reason));
+	if (!TestTrue(TEXT("Session starts"), Subsystem->StartSession(First.Get(), 42)))
+	{
+		return false;
+	}
+	AMapForgeInstance* N0 = Subsystem->RequestInstanceBlocking(TEXT("N0"));
+	if (!TestNotNull(TEXT("N0 realizes"), N0))
+	{
+		return false;
+	}
+	APlayerController* PC = World->SpawnActor<APlayerController>();
+	ADefaultPawn* Pawn = World->SpawnActor<ADefaultPawn>(FVector(0.0, 0.0, 500.0), FRotator::ZeroRotator);
+	PC->Possess(Pawn);
+	UMapForgeTravelComponent* Travel = Subsystem->EnsureTravelComponent(PC);
+	Subsystem->SendAllPlayersToStart();
+	if (!TestEqual(TEXT("Player is in N0"), Subsystem->GetPlayerInstance(PC), FName(TEXT("N0"))))
+	{
+		return false;
+	}
+	AMapForgeDebugMarker* Camp = nullptr;
+	for (TActorIterator<AMapForgeDebugMarker> It(World); It; ++It)
+	{
+		Camp = It->GetFlagOnVisit() == TEXT("CampVisited") ? *It : Camp;
+	}
+	if (!TestNotNull(TEXT("N0 has a camp marker"), Camp))
+	{
+		return false;
+	}
+	Camp->Visit();
+	Subsystem->SetFlag(TEXT("N1"), TEXT("ShrineVisited"));
+	const int32 N0Seed = Subsystem->GetInstanceInfo(TEXT("N0")).Seed;
+
+	// Every refusal leaves the session as it was.
+	const FString Before = Subsystem->GetRolledWorld().ToString();
+	auto TestRefused = [&](const TCHAR* What, UMapForgeWorldAsset* Next)
+	{
+		Reason.Reset();
+		TestFalse(What, Subsystem->StartNextSession(Next, 99, FMapForgeSessionOptions(), Reason));
+		TestFalse(*FString::Printf(TEXT("%s: says why"), What), Reason.IsEmpty());
+		TestEqual(*FString::Printf(TEXT("%s: the world is the same"), What), Subsystem->GetRolledWorld().ToString(), Before);
+		TestTrue(*FString::Printf(TEXT("%s: the map and its state are the same"), What), Subsystem->GetInstance(TEXT("N0")) == N0 && Subsystem->HasFlag(TEXT("N0"), TEXT("CampVisited"))
+			&& Subsystem->HasFlag(TEXT("N1"), TEXT("ShrineVisited")));
+	};
+	TestRefused(TEXT("Refused without a world"), nullptr);
+	TStrongObjectPtr<UMapForgeWorldAsset> Broken = MakeChainWorld(Setup.MapType.Get(), 2);
+	Broken->Nodes[0].bPersistent = true;
+	Broken->Links[0].ToNode = TEXT("Nowhere");
+	AddExpectedMessage(TEXT("unknown node 'Nowhere'"), EAutomationExpectedMessageFlags::Contains, 0);
+	TestRefused(TEXT("Refused with errors in the world"), Broken.Get());
+	TStrongObjectPtr<UMapForgeWorldAsset> NotKept = MakeChainWorld(Setup.MapType.Get(), 2);
+	TestRefused(TEXT("Refused when the player's map would go"), NotKept.Get());
+	TestTrue(TEXT("Player sets off to N1"), Travel->StartTravel(TEXT("N1"), NAME_None, 0) && Travel->IsTravelling());
+	TestRefused(TEXT("Refused while somebody travels"), Second.Get());
+	AMapForgeInstance* N1 = Subsystem->RequestInstanceBlocking(TEXT("N1"));
+	if (!TestNotNull(TEXT("N1 realizes"), N1) || !TestTrue(TEXT("Travel completes"), PumpUntil([Travel] { return !Travel->IsTravelling(); }, 10.0)))
+	{
+		return false;
+	}
+	TestRefused(TEXT("Refused while somebody is in a map that goes"), Second.Get());
+	TestTrue(TEXT("Player returns to N0"), Travel->StartTravel(TEXT("N0"), NAME_None, 0) && PumpUntil([Travel] { return !Travel->IsTravelling(); }, 10.0));
+	TestEqual(TEXT("No event for a refusal"), Started, 0);
+
+	// The next world. A map of the old one is still being generated.
+	TArray<FMapForgeSavedExploration> Explored;
+	Explored.AddDefaulted_GetRef().WorldNode = TEXT("N0");
+	Explored.AddDefaulted_GetRef().WorldNode = TEXT("N1");
+	World->GetSubsystem<UMapForgeMinimapSubsystem>()->ImportExploration(Explored);
+	Subsystem->UnloadInstance(TEXT("N1"));
+	bool bAnswered = false;
+	AMapForgeInstance* Late = N0;
+	Subsystem->RequestInstance(TEXT("N1"), [&](AMapForgeInstance* Instance) { bAnswered = true; Late = Instance; });
+	const FVector PawnLocation = Pawn->GetActorLocation();
+	FMapForgeSessionOptions Options;
+	FMapForgeSessionVariable& Level = Options.Variables.AddDefaulted_GetRef();
+	Level.Name = TEXT("AreaLevel");
+	Level.Value = 6.0;
+	if (!TestTrue(TEXT("Next session starts"), Subsystem->StartNextSession(Second.Get(), 99, Options, Reason)))
+	{
+		AddInfo(Reason);
+		return false;
+	}
+	TestEqual(TEXT("The event fires once"), Started, 1);
+	TestTrue(TEXT("Who waited for an old map is told that it is gone"), bAnswered && !Late);
+	TestTrue(TEXT("N0 is the same instance"), Subsystem->GetInstance(TEXT("N0")) == N0 && IsValid(N0));
+	TestEqual(TEXT("... with its seed"), Subsystem->GetInstanceInfo(TEXT("N0")).Seed, N0Seed);
+	TestEqual(TEXT("... also in the rolled world"), Subsystem->GetRolledWorld().FindNode(TEXT("N0"))->Seed, N0Seed);
+	TestTrue(TEXT("... and its state"), Subsystem->HasFlag(TEXT("N0"), TEXT("CampVisited")) && Subsystem->GetInstanceState(TEXT("N0"))->ElementState.Num() == 1);
+	TestEqual(TEXT("The player is still in it"), Subsystem->GetPlayerInstance(PC), FName(TEXT("N0")));
+	TestEqual(TEXT("... in the same place"), Pawn->GetActorLocation(), PawnLocation);
+	TestFalse(TEXT("... without travelling"), Travel->IsTravelling());
+	TestEqual(TEXT("N1 is a new map"), Subsystem->GetInstanceInfo(TEXT("N1")).Seed, UE::MapForge::MakeInstanceSeed(99, TEXT("N1")));
+	TestEqual(TEXT("... that nobody loaded"), Subsystem->GetInstanceInfo(TEXT("N1")).Lifecycle, EMapForgeInstanceLifecycle::Rolled);
+	TestFalse(TEXT("... with no state"), Subsystem->HasFlag(TEXT("N1"), TEXT("ShrineVisited")));
+	const AMapForgePortal* Exit = FindPortal(N0, TEXT("MainExit"));
+	TestTrue(TEXT("N0's exit leads into the new world"), Exit && Exit->GetDestinationNode() == TEXT("Other") && Exit->GetPortalState() == EMapForgePortalState::Open);
+	World->GetSubsystem<UMapForgeMinimapSubsystem>()->ExportExploration(Explored);
+	TestTrue(TEXT("Only N0 stays explored"), Explored.Num() == 1 && Explored[0].WorldNode == TEXT("N0"));
+
+	// The generation of the old N1 ends without effect.
+	PumpUntil([] { return false; }, 1.0);
+	TestEqual(TEXT("The late result of the old N1 is ignored"), Subsystem->GetInstanceInfo(TEXT("N1")).Lifecycle, EMapForgeInstanceLifecycle::Rolled);
+
+	// Saving and loading: N0 has the seed of the first world, the rest that of the second.
+	const FString RolledBefore = Subsystem->GetRolledWorld().ToString();
+	const uint64 N0Hash = Subsystem->GetInstanceInfo(TEXT("N0")).LayoutHash;
+	FMapForgeSessionSave Exported;
+	TestTrue(TEXT("Session exports"), Subsystem->ExportSession(Exported));
+	UMapForgeSaveGame* SaveGame = NewObject<UMapForgeSaveGame>();
+	SaveGame->Session = Exported;
+	TArray<uint8> Bytes;
+	UGameplayStatics::SaveGameToMemory(SaveGame, Bytes);
+	const UMapForgeSaveGame* Loaded = Cast<UMapForgeSaveGame>(UGameplayStatics::LoadGameFromMemory(Bytes));
+	Subsystem->EndSession();
+	TestTrue(TEXT("Ending a session forgets its options"), Subsystem->GetSessionOptions().Variables.IsEmpty());
+	if (!TestNotNull(TEXT("Save game deserializes"), Loaded) || !TestTrue(TEXT("Session imports"), Subsystem->ImportSession(Loaded->Session)))
+	{
+		return false;
+	}
+	TestEqual(TEXT("The same world is rolled, with seeds and options"), Subsystem->GetRolledWorld().ToString(), RolledBefore);
+	TestNotNull(TEXT("N0 regenerates"), Subsystem->RequestInstanceBlocking(TEXT("N0")));
+	TestTrue(TEXT("Travel completes"), PumpUntil([Travel] { return !Travel->IsTravelling(); }, 10.0));
+	TestEqual(TEXT("N0 has the same layout"), Subsystem->GetInstanceInfo(TEXT("N0")).LayoutHash, N0Hash);
+	TestFalse(TEXT("... so its state fits"), Subsystem->DidLayoutChangeSinceSave(TEXT("N0")));
+
+	// A save from before options existed.
+	FMapForgeSessionSave Old = Loaded->Session;
+	Old.Version = 1;
+	Old.Options = FMapForgeSessionOptions();
+	TestTrue(TEXT("A save of version 1 loads"), Subsystem->ImportSession(Old));
+	TestTrue(TEXT("... with its state"), Subsystem->HasFlag(TEXT("N0"), TEXT("CampVisited")));
+	Subsystem->RequestInstanceBlocking(TEXT("N0"));
+	PumpUntil([Travel] { return !Travel->IsTravelling(); }, 10.0);
 	return true;
 }
 

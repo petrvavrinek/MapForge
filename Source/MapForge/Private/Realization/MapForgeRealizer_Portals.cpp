@@ -66,7 +66,7 @@ EMapForgeApplyResult UMapForgeRealizer_Portals::Apply(FMapForgeApplyContext& Ctx
 
 UClass* UMapForgeRealizer_Portals::FindPortalClass(const UMapForgeMapType* DestinationType) const
 {
-	const TSoftClassPtr<AMapForgePortal>* ByDestination = DestinationType ? PortalClassByDestination.Find(TSoftObjectPtr<UMapForgeMapType>(DestinationType)) : nullptr;
+	const TSoftClassPtr<AMapForgePortal>* ByDestination = DestinationType ? PortalClassByDestination.Find(TSoftObjectPtr<UMapForgeMapType>(FSoftObjectPath(DestinationType))) : nullptr;
 	for (const TSoftClassPtr<AMapForgePortal>* Candidate : { ByDestination, &PortalClass })
 	{
 		if (!Candidate || Candidate->IsNull())

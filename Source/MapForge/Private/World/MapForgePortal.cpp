@@ -61,12 +61,27 @@ void AMapForgePortal::InitPortal(FName InWorldNode, FName InPortalKey, const FMa
 {
 	WorldNode = InWorldNode;
 	PortalKey = InPortalKey;
+	PortalMesh = InMesh;
+	SetLink(Link);
+}
+
+void AMapForgePortal::RefreshLink()
+{
+	const UMapForgeSubsystem* Subsystem = UMapForgeSubsystem::Get(this);
+	if (HasAuthority() && Subsystem)
+	{
+		SetLink(Subsystem->FindLink(WorldNode, PortalKey));
+	}
+}
+
+void AMapForgePortal::SetLink(const FMapForgeRolledLink* Link)
+{
 	DestinationNode = Link ? Link->ToNode : NAME_None;
 	const UMapForgeSubsystem* Subsystem = UMapForgeSubsystem::Get(this);
 	const FMapForgeRolledNode* Destination = Subsystem && Link ? Subsystem->GetRolledWorld().FindNode(Link->ToNode) : nullptr;
 	DestinationMapType = Destination ? Destination->MapType : nullptr;
+	DestinationText = Destination && Subsystem->GetWorldAsset() ? Subsystem->GetWorldAsset()->DescribeNode(*Destination) : FText::GetEmpty();
 	Policy = Link ? Link->Policy : EMapForgeTravelPolicy::Solo;
-	PortalMesh = InMesh;
 	RefreshState();
 }
 
@@ -112,7 +127,7 @@ FText AMapForgePortal::GetPromptText() const
 	{
 	case EMapForgePortalState::Open:
 	{
-		FText Text = FText::Format(LOCTEXT("Open", "Travel to {0}"), FText::FromName(DestinationNode));
+		FText Text = FText::Format(LOCTEXT("Open", "Travel to {0}"), DestinationText);
 		if (Policy == EMapForgeTravelPolicy::ReadyCheck)
 		{
 			Text = FText::Format(LOCTEXT("OpenReady", "{0}\n(whole party, ready check)"), Text);
@@ -231,6 +246,7 @@ void AMapForgePortal::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(AMapForgePortal, WorldNode);
 	DOREPLIFETIME(AMapForgePortal, PortalKey);
 	DOREPLIFETIME(AMapForgePortal, DestinationNode);
+	DOREPLIFETIME(AMapForgePortal, DestinationText);
 	DOREPLIFETIME(AMapForgePortal, DestinationMapType);
 	DOREPLIFETIME(AMapForgePortal, Policy);
 	DOREPLIFETIME(AMapForgePortal, State);

@@ -29,11 +29,14 @@ Selecting a map shows its settings, variable overrides and portal slots:
 
 ## Nodes
 
-| Field                  | Description                                                                         |
-| ---------------------- | ----------------------------------------------------------------------------------- |
-| **Id**                 | Stable id. Instance seeds are derived from it, so renaming a node changes its maps. |
-| **Map Type**           | The map this node generates.                                                        |
-| **Variable Overrides** | Applied after the Map Type's own overrides (for example an area level or density).  |
+| Field                  | Description                                                                                                         |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| **Id**                 | Stable id. Instance seeds are derived from it, so renaming a node changes its maps.                                 |
+| **Name**               | What players read on portals that lead here. Empty = the id.                                                        |
+| **Map Type**           | The map this node generates.                                                                                        |
+| **Variable Overrides** | Applied after the Map Type's own overrides (for example an area level or density).                                  |
+| **Final Changes**      | Changes to numeric variables, like those of [session options](sessions.md#session-options), but after them.         |
+| **Persistent**         | Off by default. The map stays when the session goes on to the [next world](sessions.md#going-on-to-the-next-world). |
 
 ## Links
 
@@ -65,6 +68,44 @@ When a session starts, each rule rolls its count from the world seed and writes 
 
 **Where** the side portals appear is decided by the slot in the parent's graph, not by the rule. Use several slots (for example `Side` in clearings and `SideDeep` near the exit), with one rule each, to put different pools in different places.
 
+## Network rules
+
+With **Network Rules** a world differs in size and shape from session to session: they roll more maps and links from the world seed, in addition to the authored ones. Rolled maps behave like authored ones, with portals, travel, side areas, session options and saving.
+
+**Layered** puts layers of maps between two authored nodes. Every map leads to at least one map of the next layer and is reached from at least one of the layer before, so there are no dead ends:
+
+```text
+          Forest1 --- Swamp3
+        /         \          \
+From ---            \          --- To
+        \             \       /
+          Ruins2 --- Forest4
+```
+
+| Field                         | Default | Description                                                                                                             |
+| ----------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------- |
+| **From Node / To Node**       |         | The authored maps at both ends. Do not link their portals to each other: the rules do that.                             |
+| **Min Layers / Max Layers**   | 1 / 3   | Layers at [complexity](sessions.md#session-options) 0 and 1. With no layer the two authored maps are linked directly.   |
+| **Min Width / Max Width**     | 1 / 2   | Maps side by side, rolled for each layer.                                                                               |
+| **Cross Link Chance**         | 0.5     | Chance of a link from one way to the one beside it.                                                                     |
+| **Pool**                      |         | Weighted choices: a name, a Map Type and variable overrides. A layer has none twice as long as there are others.        |
+| **Side Areas**                |         | Side-area rules for some of the rolled maps.                                                                            |
+| **Min / Max Side Area Maps**  | 0 / 0   | How many rolled maps get them at complexity 0 and 1.                                                                    |
+| **Special Changes**           |         | Changes to variables that make some of the rolled maps stand out, such as a higher area level and more treasure.        |
+| **Min / Max Special Maps**    | 0 / 0   | How many rolled maps get them at complexity 0 and 1.                                                                    |
+| **Entry Portal, Exit Portal** |         | `Entry` and `MainExit`: the portals of the first link into and out of a map.                                            |
+| **Extra Entry / Exit Slot**   |         | `ExtraEntry` and `ExtraExit`: portal slots for further links. Their counts must be bound to exposed graph variables, like those of side areas. |
+
+Rolled maps have the id `<Choice><Number>` (for example `Swamp3`). The graphs of the pool and of both authored nodes need the two extra slots as soon as a layer can have more than one map. If **From Node** or **To Node** is [persistent](sessions.md#going-on-to-the-next-world) and its number of portals changes, it is not kept: put an ordinary map between it and the rolled ones.
+
+Special maps are always a choice: wherever a way leads to one, another leads to a map that is not special. A world can have fewer of them than asked for when there are not enough such places. To tell players which way is which, change a variable that the [Destination Format](#what-portals-say) shows.
+
+The network view shows the authored nodes only; `Roll` and the log of a session list all maps. For your own rules, make a C++ child of `UMapForgeNetworkRules` and override `AddToNetwork`.
+
+## What portals say
+
+**Destination Format** is the text for the map a portal leads to, for `AMapForgePortal::GetPromptText()` and `GetDestinationText()`. `{Name}` is the name of the map, any other name in braces is a numeric variable of its graph: `{Name}, level {AreaLevel}` becomes "Swamp, level 7". The argument modifiers of Unreal's text formatting work too, so a variable can choose a word: `{Name}, {IsHard}|plural(one=hard,other=normal)`. Unreal ignores a modifier with an empty word. Maps without that variable, and all maps when the format is empty, show their name.
+
 ## Validation
 
 The editor shows problems on the canvas:
@@ -72,6 +113,8 @@ The editor shows problems on the canvas:
 - **Errors** (red) stop a session from starting: a link to a portal the Map Type does not place, a rule on an unknown slot or on one whose count is not bound to an exposed variable, a pool map without its arrival portal.
 - **Warnings** (yellow) do not: unlinked portals, maps that cannot be reached from the start.
 
+With network rules, a few of the smallest and largest networks they roll are checked too.
+
 ## Rolling
 
-`Roll(WorldSeed)` (callable from Blueprint and Python) returns the full instance graph for a seed: the authored nodes in asset order, then the side areas sorted by id, each with its seed and overrides, and both directions of every link. It is deterministic and generates no layouts, so the whole world is known as soon as a session starts.
+`Roll(WorldSeed)` (callable from Blueprint and Python) returns the full instance graph for a seed: the authored nodes in asset order, the maps of the network rules, then the side areas sorted by id, each with its seed and overrides, and both directions of every link. It is deterministic and generates no layouts, so the whole world is known as soon as a session starts. `RollWithOptions` does the same with [session options](sessions.md#session-options).

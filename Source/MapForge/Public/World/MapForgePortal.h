@@ -64,6 +64,9 @@ public:
 	/** Server: sets identity and destination, then the mesh (null = engine placeholder). */
 	void InitPortal(FName InWorldNode, FName InPortalKey, const FMapForgeRolledLink* Link, UStaticMesh* Mesh);
 
+	/** Server: reads the destination from the session again, after another world was rolled around this map. */
+	void RefreshLink();
+
 	/** Server: re-evaluates the link conditions for display. */
 	void RefreshState();
 
@@ -75,6 +78,10 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "MapForge|Portal")
 	FName GetDestinationNode() const { return DestinationNode; }
+
+	/** The destination as players read it (UMapForgeWorldAsset::DestinationFormat). Empty for a sealed portal. */
+	UFUNCTION(BlueprintPure, Category = "MapForge|Portal")
+	FText GetDestinationText() const { return DestinationText; }
 
 	/** Map Type of the destination (for pre-warming its assets on clients). */
 	const UMapForgeMapType* GetDestinationMapType() const { return DestinationMapType; }
@@ -101,6 +108,7 @@ private:
 	UFUNCTION()
 	void OnRep_State();
 
+	void SetLink(const FMapForgeRolledLink* Link);
 	void UpdateVisuals();
 	void NotifyStateChanged();
 
@@ -121,6 +129,9 @@ private:
 
 	UPROPERTY(Replicated, VisibleInstanceOnly, Category = "MapForge|Portal")
 	FName DestinationNode;
+
+	UPROPERTY(Replicated, VisibleInstanceOnly, Category = "MapForge|Portal")
+	FText DestinationText;
 
 	UPROPERTY(Replicated)
 	TObjectPtr<UMapForgeMapType> DestinationMapType;

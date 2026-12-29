@@ -8,7 +8,6 @@
 #include "Util/MapForgeNodeUtil.h"
 #include "Util/MapForgeRaster.h"
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Room Grammar
 
 UMapForgeNode_RoomGrammar::UMapForgeNode_RoomGrammar()
@@ -86,7 +85,7 @@ EMapForgeNodeResult UMapForgeNode_RoomGrammar::Execute(FMapForgeNodeContext& Ctx
 	TArray<FPending> Rooms;
 	FRandomStream& Random = Ctx.GetRandom();
 
-	// --- Main path ------------------------------------------------------------------------------------------------------
+	// Main path
 	const int32 Length = FMath::Max(Random.RandRange(MainMin, MainMax), bExit ? 2 : 1);
 	for (int32 I = 0; I < Length; ++I)
 	{
@@ -130,7 +129,7 @@ EMapForgeNodeResult UMapForgeNode_RoomGrammar::Execute(FMapForgeNodeContext& Ctx
 		return Out;
 	};
 
-	// --- Special rooms on the main path ----------------------------------------------------------------------------------
+	// Special rooms on the main path
 	for (const FMapForgeRoomSpecialRule& Rule : SpecialRooms)
 	{
 		for (int32 C = 0; C < (Rule.bOnBranch ? 0 : Rule.Count); ++C)
@@ -152,7 +151,7 @@ EMapForgeNodeResult UMapForgeNode_RoomGrammar::Execute(FMapForgeNodeContext& Ctx
 		}
 	}
 
-	// --- Branches ---------------------------------------------------------------------------------------------------------
+	// Branches
 	const int32 NumBranches = Random.RandRange(BranchMin, BranchMax);
 	int32 BranchesMade = 0;
 	for (int32 B = 0; B < NumBranches; ++B)
@@ -167,7 +166,7 @@ EMapForgeNodeResult UMapForgeNode_RoomGrammar::Execute(FMapForgeNodeContext& Ctx
 		++BranchesMade;
 	}
 
-	// --- Special rooms at branch ends -------------------------------------------------------------------------------------
+	// Special rooms at branch ends
 	for (const FMapForgeRoomSpecialRule& Rule : SpecialRooms)
 	{
 		for (int32 C = 0; C < (Rule.bOnBranch ? Rule.Count : 0); ++C)
@@ -199,7 +198,7 @@ EMapForgeNodeResult UMapForgeNode_RoomGrammar::Execute(FMapForgeNodeContext& Ctx
 		}
 	}
 
-	// --- Side exits at branch ends ----------------------------------------------------------------------------------------
+	// Side exits at branch ends
 	for (int32 S = 0; S < SideExits; ++S)
 	{
 		TArray<int32> Tips;
@@ -228,7 +227,7 @@ EMapForgeNodeResult UMapForgeNode_RoomGrammar::Execute(FMapForgeNodeContext& Ctx
 		Rooms[Tip].PortalKey = FName(*FString::Printf(TEXT("Side%d"), S));
 	}
 
-	// --- Dead ends ----------------------------------------------------------------------------------------------------------
+	// Dead ends
 	const int32 NumDeadEnds = DeadEndRole.IsValid() ? Random.RandRange(DeadMin, DeadMax) : 0;
 	int32 DeadEndsMade = 0;
 	for (int32 D = 0; D < NumDeadEnds; ++D)
@@ -254,7 +253,7 @@ EMapForgeNodeResult UMapForgeNode_RoomGrammar::Execute(FMapForgeNodeContext& Ctx
 		++DeadEndsMade;
 	}
 
-	// --- Emit in tree order, with corridors between connected rooms ---------------------------------------------------------
+	// Emit in tree order, with corridors between connected rooms
 	TSharedRef<FMapForgeRoomGraphData> Out = MakeShared<FMapForgeRoomGraphData>();
 	FMapRoomGraph& Graph = Out->RoomGraph;
 	TArray<int32> FinalIndex;
@@ -298,7 +297,6 @@ EMapForgeNodeResult UMapForgeNode_RoomGrammar::Execute(FMapForgeNodeContext& Ctx
 	return EMapForgeNodeResult::Success;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Place Room Modules
 
 namespace UE::MapForge::RoomNodes
@@ -437,7 +435,7 @@ EMapForgeNodeResult UMapForgeNode_PlaceRoomModules::Execute(FMapForgeNodeContext
 	RoomBox = RoomBox.ShiftBy(Shift);
 	const FBox2D Bounds = RoomBox.ExpandBy(Pad);
 
-	// --- Regions: one per room --------------------------------------------------------------------------------------------
+	// Regions: one per room
 	TSharedRef<FMapForgeRegionsData> OutRegions = MakeShared<FMapForgeRegionsData>();
 	for (int32 R = 0; R < NumRooms; ++R)
 	{
@@ -452,7 +450,7 @@ EMapForgeNodeResult UMapForgeNode_PlaceRoomModules::Execute(FMapForgeNodeContext
 		}
 	}
 
-	// --- Portals: in front of the portal socket, facing into the room -----------------------------------------------------
+	// Portals: in front of the portal socket, facing into the room
 	TSharedRef<FMapForgePortalsData> OutPortals = MakeShared<FMapForgePortalsData>();
 	for (int32 R = 0; R < NumRooms; ++R)
 	{
@@ -470,7 +468,7 @@ EMapForgeNodeResult UMapForgeNode_PlaceRoomModules::Execute(FMapForgeNodeContext
 		Portal.Transform = NodeUtil::MakePlanarTransform(Door - Out * Inset, -Out);
 	}
 
-	// --- Anchors: module markers, then the rules ----------------------------------------------------------------------------
+	// Anchors: module markers, then the rules
 	TSharedRef<FMapForgeAnchorsData> OutAnchors = MakeShared<FMapForgeAnchorsData>();
 	int32 NumSkippedMarkers = 0;
 	for (int32 R = 0; R < NumRooms; ++R)
@@ -522,7 +520,7 @@ EMapForgeNodeResult UMapForgeNode_PlaceRoomModules::Execute(FMapForgeNodeContext
 		}
 	}
 
-	// --- Walkable floor: footprints minus their walls, plus the doorways between connected rooms ----------------------------
+	// Walkable floor: footprints minus their walls, plus the doorways between connected rooms
 	const FMapForgeGrid Grid = FMapForgeGrid::FromBounds(Bounds, Cell);
 	if (int64(Grid.SizeX) * Grid.SizeY > 16ll * 1024 * 1024)
 	{
@@ -576,12 +574,12 @@ EMapForgeNodeResult UMapForgeNode_PlaceRoomModules::Execute(FMapForgeNodeContext
 	TSharedRef<FMapForgeMaskData> OutWalkable = MakeShared<FMapForgeMaskData>();
 	OutWalkable->Mask = Raster::MakeMask(WalkableMaskName, Grid, MoveTemp(WalkableValues));
 
-	// --- Flat floor at Z = 0 ----------------------------------------------------------------------------------------------
+	// Flat floor at Z = 0
 	TSharedRef<FMapForgeHeightFieldData> OutHeight = MakeShared<FMapForgeHeightFieldData>();
 	constexpr double HeightCell = 100.0;
 	OutHeight->HeightField.Init(Bounds.Min, FMath::CeilToInt32(Bounds.GetSize().X / HeightCell) + 1, FMath::CeilToInt32(Bounds.GetSize().Y / HeightCell) + 1, HeightCell, 64);
 
-	// --- Report ------------------------------------------------------------------------------------------------------------
+	// Report
 	int32 NumCapped = 0;
 	TArray<FGameplayTag> Uncapped;
 	for (int32 R = 0; R < NumRooms; ++R)

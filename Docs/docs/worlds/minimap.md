@@ -77,6 +77,10 @@ When nothing is left to do at a place, for example after a camp was cleared, cal
 
 `GetOtherPlayers()` returns the map position of the other players in the same map. It also covers players too far away for their pawns to be replicated; those are refreshed about once a second. `IsExplored(WorldLocation)` answers for any other place.
 
+## Pausing the exploration
+
+`SetExplorationPaused(true)` stops the player on this machine from uncovering the map, for example while a dead player watches the others. What was explored stays shown, but nothing is in sight. The pause is not saved.
+
 ## Saving
 
 The fog of every visited map is kept for the whole session and is part of the [session save](sessions.md#saving-and-loading) (`FMapForgeSessionSave::Exploration`). If the layout of a map changed since the save, its fog starts again.

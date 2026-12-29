@@ -6,6 +6,7 @@
 #include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "MapForgeModule.h"
 #include "Materials/Material.h"
 #include "MaterialShared.h"
 #include "RHIGlobals.h"
@@ -204,7 +205,7 @@ bool FMapForgeRealizeForestTest::RunTest(const FString& Parameters)
 	for (const FString& Line : Stats.ToLines())
 	{
 		AddInfo(Line);
-		UE_LOG(LogTemp, Display, TEXT("MapForge realization timing: %s"), *Line);
+		UE_LOG(LogMapForge, Display, TEXT("MapForge realization timing: %s"), *Line);
 	}
 	for (const FString& Message : Stats.Messages)
 	{
@@ -348,10 +349,10 @@ bool FMapForgeRealizeBudgetTest::RunTest(const FString& Parameters)
 	for (const FString& Line : Instance->GetStats().ToLines())
 	{
 		AddInfo(Line);
-		UE_LOG(LogTemp, Display, TEXT("MapForge budgeted realization: %s"), *Line);
+		UE_LOG(LogMapForge, Display, TEXT("MapForge budgeted realization: %s"), *Line);
 	}
 	AddInfo(FString::Printf(TEXT("Budget 12 ms: %d frames, longest frame %.1f ms"), Frames, MaxFrameMs));
-	UE_LOG(LogTemp, Display, TEXT("MapForge budgeted realization: %d frames, longest frame %.1f ms"), Frames, MaxFrameMs);
+	UE_LOG(LogMapForge, Display, TEXT("MapForge budgeted realization: %d frames, longest frame %.1f ms"), Frames, MaxFrameMs);
 	TestTrue(TEXT("Apply is spread over several frames"), Instance->GetStats().Realizers.Num() > 0 && Instance->GetStats().Realizers[0].ApplyFrames > 1);
 	// One work item (a chunk or an ISM batch) may overrun the slice; the frame must stay near the budget.
 	TestTrue(TEXT("No frame far above the budget"), MaxFrameMs < 50.0);

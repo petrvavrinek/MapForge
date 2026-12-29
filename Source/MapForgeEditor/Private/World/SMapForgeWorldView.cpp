@@ -184,6 +184,12 @@ public:
 				{
 					return (L.FromNode == Node.Id && L.FromPortal == Key) || (L.ToNode == Node.Id && L.ToPortal == Key);
 				});
+				const FMapForgeRolledLink* RolledLink = Pin.bLinked || Pin.bSideSlot ? nullptr : Rolled.FindLink(Node.Id, Key);
+				if (RolledLink)
+				{
+					Pin.bLinked = true;
+					Pin.Tip.Add(FString::Printf(TEXT("Linked by the Network Rules. With this seed: %s.%s"), *RolledLink->ToNode.ToString(), *RolledLink->ToPortal.ToString()));
+				}
 				for (const FMapForgePortalSlotInfo& Slot : Slots)
 				{
 					bool bMatches = Slot.Key == Key;
@@ -1345,8 +1351,6 @@ private:
 	FContextMenuRequest ContextMenuRequest;
 	bool bContextMenuPending = false;
 };
-
-// ---------------------------------------------------------------------------------------------------------------------
 
 void SMapForgeWorldView::Construct(const FArguments& InArgs, UMapForgeWorldAsset* InAsset)
 {

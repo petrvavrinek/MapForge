@@ -112,7 +112,7 @@ namespace UE::MapForge::PCG::Private
 	}
 }
 
-// --- Get MapForge Mask -------------------------------------------------------------------------------------------------
+// Get MapForge Mask
 
 #if WITH_EDITOR
 FText UMapForgePCGGetMaskSettings::GetDefaultNodeTitle() const
@@ -286,7 +286,7 @@ bool FMapForgePCGGetMaskElement::ExecuteInternal(FPCGContext* Context) const
 	return true;
 }
 
-// --- Get MapForge Exclusion --------------------------------------------------------------------------------------------
+// Get MapForge Exclusion
 
 #if WITH_EDITOR
 FText UMapForgePCGGetExclusionSettings::GetDefaultNodeTitle() const
@@ -364,7 +364,7 @@ bool FMapForgePCGGetExclusionElement::ExecuteInternal(FPCGContext* Context) cons
 	return true;
 }
 
-// --- Get MapForge Paths ------------------------------------------------------------------------------------------------
+// Get MapForge Paths
 
 #if WITH_EDITOR
 FText UMapForgePCGGetPathsSettings::GetDefaultNodeTitle() const
@@ -468,7 +468,7 @@ bool FMapForgePCGGetPathsElement::ExecuteInternal(FPCGContext* Context) const
 	return true;
 }
 
-// --- Get MapForge Regions ----------------------------------------------------------------------------------------------
+// Get MapForge Regions
 
 #if WITH_EDITOR
 FText UMapForgePCGGetRegionsSettings::GetDefaultNodeTitle() const

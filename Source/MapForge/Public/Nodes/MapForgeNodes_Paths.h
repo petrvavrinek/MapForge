@@ -97,6 +97,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "MapForge|Route")
 	TArray<FMapForgeMaskCost> MaskCosts;
 
+	/** Routes that do not end at a portal keep this distance from it unless there is no other way, cm (0 = off). */
+	UPROPERTY(EditAnywhere, Category = "MapForge|Route", meta = (ClampMin = "0"))
+	float PortalClearance = 0.f;
+
 	/** Cells used by an earlier route cost this fraction (min 1): routes merge into shared segments. */
 	UPROPERTY(EditAnywhere, Category = "MapForge|Route", meta = (ClampMin = "0", ClampMax = "1"))
 	float ReuseFactor = 0.3f;

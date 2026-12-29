@@ -1,6 +1,7 @@
 #include "Async/TaskGraphInterfaces.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "MapForgePCGModule.h"
 #include "Realization/MapForgeRealizer.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -248,7 +249,7 @@ bool FMapForgeProfileExamplesTest::RunTest(const FString& Parameters)
 	auto Report = [this](const FString& Line)
 	{
 		AddInfo(Line);
-		UE_LOG(LogTemp, Display, TEXT("MapForge profile: %s"), *Line);
+		UE_LOG(LogMapForgePCG, Display, TEXT("MapForge profile: %s"), *Line);
 	};
 
 	FTestWorld TestWorld;

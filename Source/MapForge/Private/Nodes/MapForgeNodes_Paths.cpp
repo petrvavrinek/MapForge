@@ -11,6 +11,25 @@
 
 namespace UE::MapForge::PathNodes
 {
+	/** Where a polyline crosses itself, the loop between the two crossing segments is left out: it goes straight on from the crossing. */
+	static void CutLoops(TArray<FVector2D>& Points)
+	{
+		for (int32 I = 0; I + 1 < Points.Num(); ++I)
+		{
+			for (int32 J = Points.Num() - 2; J >= I + 2; --J)
+			{
+				FVector2D Hit;
+				double T = 0.0, U = 0.0;
+				if (Geometry::SegmentIntersection(Points[I], Points[I + 1], Points[J], Points[J + 1], Hit, T, U))
+				{
+					Points[I + 1] = Hit;
+					Points.RemoveAt(I + 2, J - I - 1);
+					break;
+				}
+			}
+		}
+	}
+
 	/** Every path from a multi input, in link order. */
 	TArray<const FMapPath*> GatherPaths(const TArray<TSharedRef<const FMapForgePathsData>>& Inputs)
 	{
@@ -149,7 +168,6 @@ namespace UE::MapForge::PathNodes
 	}
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Route Paths
 
 UMapForgeNode_RoutePaths::UMapForgeNode_RoutePaths()
@@ -320,12 +338,53 @@ EMapForgeNodeResult UMapForgeNode_RoutePaths::Execute(FMapForgeNodeContext& Ctx)
 	TSharedRef<FMapForgePathsData> Out = MakeShared<FMapForgePathsData>();
 	int32 NumFailed = 0;
 
+	// The walkable cells around each portal, for the routes that only pass by.
+	constexpr float NearPortalCost = 1000.f;
+	TArray<TPair<FMapForgeId, TArray<int32>>> PortalCells;
+	if (PortalClearance > 0.f)
+	{
+		for (const FMapForgeGraphData::FNode& Node : GraphData->Nodes)
+		{
+			if (!Node.bIsPortal)
+			{
+				continue;
+			}
+			TArray<int32>& Near = PortalCells.Emplace_GetRef(Node.Id, TArray<int32>()).Value;
+			for (int32 I = 0; I < Grid.Num(); ++I)
+			{
+				if (Cost[I] >= 0.f && FVector2D::Distance(Grid.Position(I), Node.Position) < PortalClearance)
+				{
+					Near.Add(I);
+				}
+			}
+		}
+	}
+
 	auto RouteEdge = [&](const FMapForgeGraphData::FEdge& Edge, const FVector2D& FromPos, const FVector2D& ToPos, int32 PathOwner)
 	{
+		TArray<TPair<int32, float>> Original;
+		for (const TPair<FMapForgeId, TArray<int32>>& Portal : PortalCells)
+		{
+			if (Portal.Key == Edge.From || Portal.Key == Edge.To)
+			{
+				continue;
+			}
+			for (const int32 I : Portal.Value)
+			{
+				Original.Emplace(I, Cost[I]);
+				Cost[I] += NearPortalCost;
+			}
+		}
 		const FIntPoint Start = PathNodes::NearestWalkable(Grid, Cost, FromPos);
 		const FIntPoint Goal = PathNodes::NearestWalkable(Grid, Cost, ToPos);
 		TArray<FIntPoint> Cells;
-		if (Start.X == INDEX_NONE || Goal.X == INDEX_NONE || !Pathfinding::FindPath(Grid.SizeX, Grid.SizeY, Cost, Start, Goal, Cells))
+		const bool bFound = Start.X != INDEX_NONE && Goal.X != INDEX_NONE && Pathfinding::FindPath(Grid.SizeX, Grid.SizeY, Cost, Start, Goal, Cells);
+		// Backwards: a cell near two portals was raised twice.
+		for (int32 I = Original.Num() - 1; I >= 0; --I)
+		{
+			Cost[Original[I].Key] = Original[I].Value;
+		}
+		if (!bFound)
 		{
 			++NumFailed;
 			Ctx.Warning(FString::Printf(TEXT("No route between %s and %s."), *Edge.From.ToString(), *Edge.To.ToString()));
@@ -435,7 +494,6 @@ EMapForgeNodeResult UMapForgeNode_RoutePaths::Execute(FMapForgeNodeContext& Ctx)
 	return EMapForgeNodeResult::Success;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // River
 
 UMapForgeNode_River::UMapForgeNode_River()
@@ -620,6 +678,7 @@ EMapForgeNodeResult UMapForgeNode_River::Execute(FMapForgeNodeContext& Ctx) cons
 				Points.Add(Pos);
 			}
 
+			PathNodes::CutLoops(Points);
 			double Length = 0.0;
 			for (int32 I = 1; I < Points.Num(); ++I) { Length += FVector2D::Distance(Points[I - 1], Points[I]); }
 			const bool bTouchesObstacle = Points.ContainsByPredicate([&](const FVector2D& P)
@@ -725,7 +784,6 @@ EMapForgeNodeResult UMapForgeNode_River::Execute(FMapForgeNodeContext& Ctx) cons
 	return EMapForgeNodeResult::Success;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Smooth Paths
 
 void UMapForgeNode_SmoothPaths::DeclarePins(FMapForgePinDeclarations& Pins) const
@@ -800,7 +858,6 @@ EMapForgeNodeResult UMapForgeNode_SmoothPaths::Execute(FMapForgeNodeContext& Ctx
 	return EMapForgeNodeResult::Success;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Simplify Paths
 
 void UMapForgeNode_SimplifyPaths::DeclarePins(FMapForgePinDeclarations& Pins) const
@@ -853,7 +910,6 @@ EMapForgeNodeResult UMapForgeNode_SimplifyPaths::Execute(FMapForgeNodeContext& C
 	return EMapForgeNodeResult::Success;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Path Junctions
 
 UMapForgeNode_PathJunctions::UMapForgeNode_PathJunctions()
@@ -1122,7 +1178,6 @@ EMapForgeNodeResult UMapForgeNode_PathJunctions::Execute(FMapForgeNodeContext& C
 	return EMapForgeNodeResult::Success;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Clip Paths To POIs
 
 UMapForgeNode_ClipPathsToPOIs::UMapForgeNode_ClipPathsToPOIs()
@@ -1223,7 +1278,6 @@ EMapForgeNodeResult UMapForgeNode_ClipPathsToPOIs::Execute(FMapForgeNodeContext&
 	return EMapForgeNodeResult::Success;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Align Portals To Paths
 
 UMapForgeNode_AlignPortalsToPaths::UMapForgeNode_AlignPortalsToPaths()

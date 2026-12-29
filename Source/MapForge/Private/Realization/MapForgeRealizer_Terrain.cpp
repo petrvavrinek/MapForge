@@ -211,7 +211,7 @@ void UMapForgeRealizer_Terrain::Prepare(FMapForgePrepareContext& Ctx)
 	const Realize::FHeightGrid Heights(HF);
 	const FMapForgeGrid& Grid = Heights.Grid;
 
-	// --- Weight fields over the whole map ----------------------------------------------------------------------
+	// Weight fields over the whole map
 	const TArray<float> RoadDist = PathDistanceField(Grid, RasterizePaths(Layout, Grid, RoadTypes));
 	const TArray<float> TrailDist = PathDistanceField(Grid, RasterizePaths(Layout, Grid, TrailTypes));
 	const TArray<float> WaterDist = PathDistanceField(Grid, RasterizePaths(Layout, Grid, WaterTypes));
@@ -282,7 +282,7 @@ void UMapForgeRealizer_Terrain::Prepare(FMapForgePrepareContext& Ctx)
 		return;
 	}
 
-	// --- Chunk meshes, in parallel ---------------------------------------------------------------------------------
+	// Chunk meshes, in parallel
 	const int32 ChunkCells = FMath::Max(HF.ChunkCells, 1);
 	const int32 NumChunksX = HF.NumChunksX;
 	const int32 NumChunksY = HF.NumChunksY;

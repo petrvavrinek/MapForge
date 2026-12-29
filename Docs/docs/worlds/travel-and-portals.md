@@ -52,7 +52,7 @@ if (UMapForgeTravelComponent* Travel = PlayerController->FindComponentByClass<UM
 | For your UI                                    | API                                                                                                      |
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | Which portal the player stands at              | `FindNearestPortalInRange()` (within *Portal Use Radius*, 400 cm), `AMapForgePortal::IsInUseRange(Pawn)` |
-| What it leads to, or why it is locked          | `AMapForgePortal::GetPromptText()`, `GetPortalState()`, `GetPolicy()`                                    |
+| What it leads to, or why it is locked          | `AMapForgePortal::GetPromptText()`, `GetDestinationText()`, `GetPortalState()`, `GetPolicy()`                                    |
 | Refused portals, failed travels, cancellations | `OnTravelMessage` (owning client)                                                                        |
 | Ready checks                                   | `OnReadyCheckPrompt` (owning client), answer with `AnswerReadyCheck`                                     |
 

@@ -65,7 +65,6 @@ namespace UE::MapForge::HeightNodes
 	}
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Plateaus / Cliffs
 
 void UMapForgeNode_Plateaus::DeclarePins(FMapForgePinDeclarations& Pins) const
@@ -142,7 +141,6 @@ EMapForgeNodeResult UMapForgeNode_Plateaus::Execute(FMapForgeNodeContext& Ctx) c
 	return EMapForgeNodeResult::Success;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Carve Paths
 
 UMapForgeNode_CarvePaths::UMapForgeNode_CarvePaths()
@@ -236,6 +234,8 @@ EMapForgeNodeResult UMapForgeNode_CarvePaths::Execute(FMapForgeNodeContext& Ctx)
 	};
 	TArray<FLake> Lakes;
 	bool bLakesFound = false;
+	/** Ground before the first river: a lake's bank blends up to it, as a blend up to a carved channel would lower the river's own banks again. */
+	TArray<float> UncarvedHeights;
 	for (const FJob& Job : Jobs)
 	{
 		if (!Job.Path->bClosed && Job.Profile->Mode == EMapForgeCarveMode::Channel)
@@ -287,7 +287,8 @@ EMapForgeNodeResult UMapForgeNode_CarvePaths::Execute(FMapForgeNodeContext& Ctx)
 					}
 					else if (D < Blend)
 					{
-						const double Mixed = FMath::Lerp(Surface, double(H), Raster::SmoothStep(0.0, Blend, D));
+						const double Ground = bChannel && !UncarvedHeights.IsEmpty() ? UncarvedHeights[Grid.Index(X, Y)] : H;
+						const double Mixed = FMath::Lerp(Surface, Ground, Raster::SmoothStep(0.0, Blend, D));
 						H = float(bChannel ? FMath::Min(double(H), Mixed) : Mixed);
 					}
 				}
@@ -336,6 +337,7 @@ EMapForgeNodeResult UMapForgeNode_CarvePaths::Execute(FMapForgeNodeContext& Ctx)
 			if (!bLakesFound)
 			{
 				bLakesFound = true;
+				UncarvedHeights = Heights;
 				for (const FJob& Other : Jobs)
 				{
 					if (Other.Path->bClosed && Other.Path->Points.Num() >= 3 && Other.Profile->Mode == EMapForgeCarveMode::Channel && Other.Profile->Priority >= Profile.Priority)
@@ -351,7 +353,7 @@ EMapForgeNodeResult UMapForgeNode_CarvePaths::Execute(FMapForgeNodeContext& Ctx)
 			}
 			// The river comes down to the lake the way the lake's banks do; they would cut its channel away otherwise.
 			FLake* EndLake = Lakes.FindByPredicate([&Pts](const FLake& L) { return Geometry::IsPointInPolygon(L.Outline, Pts.Last()); });
-			if (EndLake)
+			const auto FollowLakeBanks = [&]()
 			{
 				for (int32 I = 0; I < Pts.Num(); ++I)
 				{
@@ -361,12 +363,22 @@ EMapForgeNodeResult UMapForgeNode_CarvePaths::Execute(FMapForgeNodeContext& Ctx)
 						Profile1D[I] = FMath::Min(Profile1D[I], FMath::Lerp(EndLake->Surface, FMath::Max(Profile1D[I], EndLake->Surface), Raster::SmoothStep(0.0, EndLake->Blend, D)));
 					}
 				}
-			}
-			// Water never flows uphill: running minimum along the flow, then the bed below it.
-			for (int32 I = 1; I < Profile1D.Num(); ++I) { Profile1D[I] = FMath::Min(Profile1D[I], Profile1D[I - 1]); }
+				// Water never flows uphill: running minimum along the flow, then the bed below it.
+				for (int32 I = 1; I < Profile1D.Num(); ++I) { Profile1D[I] = FMath::Min(Profile1D[I], Profile1D[I - 1]); }
+			};
 			if (EndLake)
 			{
-				EndLake->Surface = FMath::Min(EndLake->Surface, Profile1D.Last());
+				FollowLakeBanks();
+				if (Profile1D.Last() < EndLake->Surface)
+				{
+					// The river arrives below the lake, which drops to meet it, and its banks with it.
+					EndLake->Surface = Profile1D.Last();
+					FollowLakeBanks();
+				}
+			}
+			else
+			{
+				for (int32 I = 1; I < Profile1D.Num(); ++I) { Profile1D[I] = FMath::Min(Profile1D[I], Profile1D[I - 1]); }
 			}
 		}
 
@@ -435,7 +447,6 @@ EMapForgeNodeResult UMapForgeNode_CarvePaths::Execute(FMapForgeNodeContext& Ctx)
 	return EMapForgeNodeResult::Success;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Flatten Footprints
 
 void UMapForgeNode_FlattenFootprints::DeclarePins(FMapForgePinDeclarations& Pins) const
@@ -526,7 +537,6 @@ EMapForgeNodeResult UMapForgeNode_FlattenFootprints::Execute(FMapForgeNodeContex
 	return EMapForgeNodeResult::Success;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Edge Rim
 
 void UMapForgeNode_EdgeRim::DeclarePins(FMapForgePinDeclarations& Pins) const

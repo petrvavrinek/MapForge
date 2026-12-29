@@ -7,7 +7,6 @@
 #include "Util/MapForgeNodeUtil.h"
 #include "Util/MapForgeRaster.h"
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Require Reachable
 
 UMapForgeNode_RequireReachable::UMapForgeNode_RequireReachable()
@@ -233,7 +232,6 @@ EMapForgeNodeResult UMapForgeNode_RequireReachable::Execute(FMapForgeNodeContext
 	return EMapForgeNodeResult::Success;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Require Count
 
 void UMapForgeNode_RequireCount::DeclarePins(FMapForgePinDeclarations& Pins) const
@@ -301,7 +299,6 @@ EMapForgeNodeResult UMapForgeNode_RequireCount::Execute(FMapForgeNodeContext& Ct
 	return bFailed ? EMapForgeNodeResult::Fail : EMapForgeNodeResult::Success;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Assert No Overlap
 
 UMapForgeNode_AssertNoOverlap::UMapForgeNode_AssertNoOverlap()

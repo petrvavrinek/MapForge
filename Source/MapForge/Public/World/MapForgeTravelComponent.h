@@ -88,7 +88,7 @@ public:
 	DECLARE_MULTICAST_DELEGATE_TwoParams(FOnReadyCheck, const FText& /*Prompt*/, float /*TimeoutSeconds*/);
 	FOnReadyCheck OnReadyCheckPrompt;
 
-	// --- RPCs -------------------------------------------------------------------------------------------------------
+	// RPCs
 
 	/** PawnLocation and InTravelId: see ServerSyncPawnLocation. */
 	UFUNCTION(Server, Reliable)
@@ -145,7 +145,7 @@ public:
 private:
 	APlayerController* GetPlayerController() const;
 
-	// --- Server -----------------------------------------------------------------------------------------------------
+	// Server
 	void OnDestinationReady(AMapForgeInstance* Instance, int32 TravelId);
 	void TryCompleteTravel();
 	void FailTravel(const FString& Reason);
@@ -168,7 +168,7 @@ private:
 	 */
 	void LeaveSource();
 
-	// --- Owning client (local presentation) -------------------------------------------------------------------------
+	// Owning client (local presentation)
 	void BeginTravelPresentation();
 	void EndTravelPresentation(bool bArrived, const FString& Reason);
 	void OnFadeOutFinished();

@@ -17,6 +17,8 @@
 #include "Minimap/MapForgeMinimapMarkerComponent.h"
 #include "Realization/MapForgeInstance.h"
 #include "Realization/MapForgeTheme.h"
+#include "TextureResource.h"
+#include "UObject/Package.h"
 #include "World/MapForgeTravelComponent.h"
 
 namespace UE::MapForge::MinimapPrivate
@@ -134,7 +136,16 @@ void UMapForgeMinimapSubsystem::Tick(const float DeltaTime)
 	}
 
 	const UMapForgeSettings& Settings = UMapForgeSettings::Get();
-	if (const APawn* Pawn = Player->GetPawn())
+	if (bExplorationPaused)
+	{
+		if (LastLook)
+		{
+			// A look with no radius sees nothing. Without a last look the player looks around at once after the pause.
+			Fog.Look(Image, *LastLook, 0.0);
+			LastLook.Reset();
+		}
+	}
+	else if (const APawn* Pawn = Player->GetPawn())
 	{
 		const FVector2D Position = WorldToMap(Pawn->GetActorLocation());
 		if (!LastLook || FVector2D::Distance(*LastLook, Position) > Fog.GetGrid().CellSize * 0.5)
@@ -440,4 +451,19 @@ void UMapForgeMinimapSubsystem::ResetExploration()
 	// Closing stores the open map, so the list is emptied after it.
 	CloseMap();
 	Explorations.Reset();
+}
+
+void UMapForgeMinimapSubsystem::KeepExploration(const TConstArrayView<FName> WorldNodes)
+{
+	if (!MapNode.IsNone() && !WorldNodes.Contains(MapNode))
+	{
+		CloseMap();
+	}
+	for (auto It = Explorations.CreateIterator(); It; ++It)
+	{
+		if (!WorldNodes.Contains(It.Key()))
+		{
+			It.RemoveCurrent();
+		}
+	}
 }

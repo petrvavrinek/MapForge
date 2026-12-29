@@ -272,7 +272,6 @@ void UMapForgeTravelComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Using portals (local player)
 
 AMapForgePortal* UMapForgeTravelComponent::FindNearestPortalInRange() const
@@ -435,7 +434,6 @@ void UMapForgeTravelComponent::ClientShowMessage_Implementation(const FString& M
 	ShowMessage(FText::FromString(Message));
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Server
 
 bool UMapForgeTravelComponent::StartTravel(FName WorldNode, FName InArrivalPortal, int32 InArrivalIndex, float DepartureDelay)
@@ -964,7 +962,6 @@ void UMapForgeTravelComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	}
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Local presentation
 
 void UMapForgeTravelComponent::BeginTravelPresentation()
@@ -1049,7 +1046,6 @@ void UMapForgeTravelComponent::ShowMessage(const FText& Message)
 	OnTravelMessage.Broadcast(Message);
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Owning client of a remote travel
 
 void UMapForgeTravelComponent::ClientBeginTravel_Implementation(int32 InTravelId, const FMapForgeInstanceNetInfo& Info, FName FromNode, float DepartureDelay)

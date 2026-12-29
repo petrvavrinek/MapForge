@@ -8,6 +8,7 @@
 #include "Graph/MapForgeGraph.h"
 #include "MapForgeGameplayTags.h"
 #include "MapForgeMapType.h"
+#include "MapForgePCGModule.h"
 #include "MapForgeRealizer_PCGScatter.h"
 #include "NavigationSystem.h"
 #include "NavMesh/RecastNavMesh.h"
@@ -237,7 +238,7 @@ bool FMapForgePCGForestExampleTest::RunTest(const FString& Parameters)
 		AddWarning(Message);
 	}
 
-	// --- Prefabs on their pads, Level Instance, marker anchors ---------------------------------------------------------
+	// Prefabs on their pads, Level Instance, marker anchors
 	const UMapForgeRealizer_Prefabs* Prefabs = Instance->FindRealizer<UMapForgeRealizer_Prefabs>();
 	int32 Camps = 0, Shrines = 0, Ruins = 0;
 	for (const FMapPOI& POI : Layout.POIs)
@@ -258,7 +259,7 @@ bool FMapForgePCGForestExampleTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Gathered anchors = layout + markers"), Anchors.Num(), Layout.Anchors.Num() + (Prefabs ? Prefabs->GetRealizedAnchors().Num() : 0));
 	AddInfo(FString::Printf(TEXT("POIs: %d camps, %d shrines, %d ruins; %d marker anchors"), Camps, Shrines, Ruins, Prefabs ? Prefabs->GetRealizedAnchors().Num() : 0));
 
-	// --- PCG scatter --------------------------------------------------------------------------------------------------
+	// PCG scatter
 	const UMapForgeRealizer_PCGScatter* Scatter = Instance->FindRealizer<UMapForgeRealizer_PCGScatter>();
 	TestTrue(TEXT("PCG Scatter realizer ran"), Scatter != nullptr);
 	if (Scatter)
@@ -360,7 +361,7 @@ bool FMapForgePCGForestExampleTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Grass ISMs never affect navigation"), GrassNav, 0);
 	TestEqual(TEXT("Tree ISMs affect navigation"), TreeNav, Trees);
 
-	// --- Same seed, other slot: same scatter. Other seed: different scatter. -------------------------------------------
+	// Same seed, other slot: same scatter. Other seed: different scatter.
 	AMapForgeInstance* InstanceB = TestWorld.SpawnInstance(FTransform(FRotator::ZeroRotator, FVector(250000.0, 0.0, -1000.0)));
 	TestTrue(TEXT("Second realization finishes"), InstanceB->StartRealization(LayoutPtr, *MapType, Options) && InstanceB->FinishRealizationBlocking(180.0));
 	const FScatterSummary B = Summarize(*InstanceB);
@@ -380,7 +381,7 @@ bool FMapForgePCGForestExampleTest::RunTest(const FString& Parameters)
 		InstanceC->Destroy();
 	}
 
-	// --- Teardown removes the PCG output too ------------------------------------------------------------------------------
+	// Teardown removes the PCG output too
 	Instance->Teardown();
 	TArray<UActorComponent*> Remaining;
 	Instance->GetComponents(Remaining);
@@ -405,7 +406,7 @@ bool FMapForgePCGBudgetTest::RunTest(const FString& Parameters)
 	auto Report = [this](const FString& Line)
 	{
 		AddInfo(Line);
-		UE_LOG(LogTemp, Display, TEXT("MapForge budget: %s"), *Line);
+		UE_LOG(LogMapForgePCG, Display, TEXT("MapForge budget: %s"), *Line);
 	};
 
 	FTestWorld TestWorld;
@@ -558,7 +559,7 @@ bool FMapForgePCGNavMeshTest::RunTest(const FString& Parameters)
 	auto Report = [this](const FString& Line)
 	{
 		AddInfo(Line);
-		UE_LOG(LogTemp, Display, TEXT("MapForge navmesh: %s"), *Line);
+		UE_LOG(LogMapForgePCG, Display, TEXT("MapForge navmesh: %s"), *Line);
 	};
 
 	FNavTestWorld TestWorld;
@@ -676,7 +677,7 @@ bool FMapForgePCGNavMeshTest::RunTest(const FString& Parameters)
 		Report(FString::Printf(TEXT("navmesh %s: %d tile slots, %d tiles with data, runtime generation %d"), *NavMesh->GetName(), NavMesh->GetNavMeshTilesCount(), NavMesh->GetNumActiveTiles(), int32(NavMesh->GetRuntimeGenerationMode())));
 	}
 
-	// --- What affects navigation (slot A) ---------------------------------------------------------------------------
+	// What affects navigation (slot A)
 	{
 		const AMapForgeInstance& Instance = *Slots[0].Instance;
 		const FMapLayout& Layout = Slots[0].Result->Layout;
@@ -747,7 +748,7 @@ bool FMapForgePCGNavMeshTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Every portal arrival is reachable from the player start"), Goals.Num() > 0 && Reached == Goals.Num());
 	}
 
-	// --- Unload A: its tiles are dropped, B is untouched --------------------------------------------------------------
+	// Unload A: its tiles are dropped, B is untouched
 	const FVector2D StartA = [&]()
 	{
 		for (const FMapAnchor& A : Slots[0].Result->Layout.Anchors)

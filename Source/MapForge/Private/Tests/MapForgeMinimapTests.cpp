@@ -157,6 +157,11 @@ bool FMapForgeMinimapFogTest::RunTest(const FString& Parameters)
 	}
 	TestEqual(TEXT("The same cells after restoring"), Different, 0);
 
+	// What a pause of the exploration does.
+	Fog.Look(Image, FVector2D(1000.0, 0.0), 0.0);
+	TestFalse(TEXT("A look with no radius sees nothing"), Fog.IsVisible(FVector2D(1000.0, 0.0)));
+	TestTrue(TEXT("... and forgets nothing"), Fog.IsExplored(FVector2D(1000.0, 0.0)) && Fog.IsExplored(Left));
+
 	FMapForgeMinimapFog OtherSize;
 	OtherSize.Init(FMapForgeGrid::FromBounds(Layout.Header.Bounds, 200.0));
 	TestFalse(TEXT("A save of another size is refused"), OtherSize.Restore(Saved));

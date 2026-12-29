@@ -10,6 +10,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Kismet2/KismetEditorUtilities.h"
+#include "MapForgeEditorModule.h"
 #include "MapForgeGameplayTags.h"
 #include "Materials/MaterialInterface.h"
 #include "Realization/MapForgeAnchorMarker.h"
@@ -136,7 +137,7 @@ namespace UE::MapForge::EditorExamples
 		}
 		if (!SCS->GetAllNodes().IsEmpty())
 		{
-			UE_LOG(LogTemp, Error, TEXT("MapForge examples: could not clear the components of %s."), *Blueprint.GetName());
+			UE_LOG(LogMapForgeEditor, Error, TEXT("MapForge examples: could not clear the components of %s."), *Blueprint.GetName());
 			return false;
 		}
 		return true;

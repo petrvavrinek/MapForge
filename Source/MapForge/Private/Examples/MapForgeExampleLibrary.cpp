@@ -391,7 +391,7 @@ bool UMapForgeExampleLibrary::BuildForestExampleGraph(UMapForgeGraph* Graph, boo
 	FGraphBuilder B(*Graph);
 	FBusLayout Layout(*Graph, B, bEditorLayout);
 
-	// --- Domain, regions, height -----------------------------------------------------------------------------------
+	// Domain, regions, height
 	if (UMapForgeNode_Bounds* N = B.Add<UMapForgeNode_Bounds>(TEXT("Bounds")))
 	{
 		N->EdgeInset = 2500.f;
@@ -412,7 +412,7 @@ bool UMapForgeExampleLibrary::BuildForestExampleGraph(UMapForgeGraph* Graph, boo
 		N->CoverageThreshold = 0.55f;
 	}
 
-	// --- Topology ----------------------------------------------------------------------------------------------------
+	// Topology
 	if (UMapForgeNode_PlacePortals* N = B.Add<UMapForgeNode_PlacePortals>(TEXT("Portals")))
 	{
 		N->MinSpacing = 30000.f;
@@ -483,7 +483,7 @@ bool UMapForgeExampleLibrary::BuildForestExampleGraph(UMapForgeGraph* Graph, boo
 	B.Add<UMapForgeNode_AssignAreaLevel>(TEXT("AreaLevel"));
 	B.Add<UMapForgeNode_Connect>(TEXT("Connect"));
 
-	// --- Paths -------------------------------------------------------------------------------------------------------
+	// Paths
 	if (UMapForgeNode_RoutePaths* N = B.Add<UMapForgeNode_RoutePaths>(TEXT("Route")))
 	{
 		FMapForgeMaskCost& Cliff = N->MaskCosts.AddDefaulted_GetRef();
@@ -505,12 +505,12 @@ bool UMapForgeExampleLibrary::BuildForestExampleGraph(UMapForgeGraph* Graph, boo
 	B.Add<UMapForgeNode_ClipPathsToPOIs>(TEXT("ClipPOIs"));
 	B.Add<UMapForgeNode_River>(TEXT("River"));
 
-	// --- Height shaping ------------------------------------------------------------------------------------------------
+	// Height shaping
 	B.Add<UMapForgeNode_EdgeRim>(TEXT("Rim"));
 	B.Add<UMapForgeNode_CarvePaths>(TEXT("Carve"));
 	B.Add<UMapForgeNode_FlattenFootprints>(TEXT("Flatten"));
 
-	// --- Masks ---------------------------------------------------------------------------------------------------------
+	// Masks
 	B.Add<UMapForgeNode_SlopeMask>(TEXT("Slope"));
 	if (UMapForgeNode_DistanceTo* N = B.Add<UMapForgeNode_DistanceTo>(TEXT("RoadDistance")))
 	{
@@ -536,7 +536,7 @@ bool UMapForgeExampleLibrary::BuildForestExampleGraph(UMapForgeGraph* Graph, boo
 		N->OutputName = TEXT("ForestDensity");
 	}
 
-	// --- Anchors -------------------------------------------------------------------------------------------------------
+	// Anchors
 	B.Add<UMapForgeNode_PlayerStart>(TEXT("Arrivals"));
 	B.Add<UMapForgeNode_POIAnchors>(TEXT("POIAnchors"));
 	if (UMapForgeNode_ScatterAnchors* N = B.Add<UMapForgeNode_ScatterAnchors>(TEXT("Camps")))
@@ -545,7 +545,7 @@ bool UMapForgeExampleLibrary::BuildForestExampleGraph(UMapForgeGraph* Graph, boo
 		N->PreferredRegionTags = Tags({ Tag::Region_DenseForest });
 	}
 
-	// --- Validation ----------------------------------------------------------------------------------------------------
+	// Validation
 	B.Add<UMapForgeNode_RequireReachable>(TEXT("Reachable"));
 	if (UMapForgeNode_RequireCount* N = B.Add<UMapForgeNode_RequireCount>(TEXT("Counts")))
 	{
@@ -570,7 +570,7 @@ bool UMapForgeExampleLibrary::BuildForestExampleGraph(UMapForgeGraph* Graph, boo
 	B.Add<UMapForgeNode_AssertNoOverlap>(TEXT("NoOverlap"));
 	B.Add<UMapForgeNode_LayoutOutput>(TEXT("Output"));
 
-	// --- Editor layout: bands top to bottom, columns follow the data flow ----------------------------------------------
+	// Editor layout: bands top to bottom, columns follow the data flow
 	enum EBand : int32 { Terrain, Regions, Paths, Masks, Anchors };
 	Layout.Place(TEXT("Height"), Terrain, 1);
 	Layout.Place(TEXT("Plateaus"), Terrain, 2);
@@ -607,7 +607,7 @@ bool UMapForgeExampleLibrary::BuildForestExampleGraph(UMapForgeGraph* Graph, boo
 	Layout.Place(TEXT("Reachable"), Anchors, 14);
 	Layout.Place(TEXT("Arrivals"), Anchors, 14, 1);
 
-	// --- Links ---------------------------------------------------------------------------------------------------------
+	// Links
 	Layout.Link(TEXT("Bounds"), TEXT("Domain"), TEXT("Poisson"), TEXT("Domain"));
 	Layout.Link(TEXT("Bounds"), TEXT("Domain"), TEXT("Voronoi"), TEXT("Domain"));
 	Layout.Link(TEXT("Poisson"), TEXT("Points"), TEXT("Voronoi"), TEXT("Points"));
@@ -724,7 +724,7 @@ bool UMapForgeExampleLibrary::BuildForestExampleGraph(UMapForgeGraph* Graph, boo
 		{ FLinearColor(0.35f, 0.25f, 0.15f), FLinearColor(0.15f, 0.3f, 0.15f), FLinearColor(0.15f, 0.25f, 0.4f),
 			FLinearColor(0.3f, 0.3f, 0.3f), FLinearColor(0.4f, 0.15f, 0.15f) });
 
-	// --- Exposed parameters ------------------------------------------------------------------------------------------
+	// Exposed parameters
 	B.Bind(TEXT("Bounds"), GET_MEMBER_NAME_CHECKED(UMapForgeNode_Bounds, SizeX), TEXT("MapSize"), 100000.0);
 	B.Bind(TEXT("Bounds"), GET_MEMBER_NAME_CHECKED(UMapForgeNode_Bounds, SizeY), TEXT("MapSize"), 100000.0);
 	B.Bind(TEXT("Poisson"), GET_MEMBER_NAME_CHECKED(UMapForgeNode_PoissonPoints, MinDistance), TEXT("RegionSpacing"), 5000.0);
@@ -1187,7 +1187,7 @@ bool UMapForgeExampleLibrary::BuildCaveExampleGraph(UMapForgeGraph* Graph, bool 
 	FGraphBuilder B(*Graph);
 	FBusLayout Layout(*Graph, B, bEditorLayout);
 
-	// --- Chambers ------------------------------------------------------------------------------------------------------
+	// Chambers
 	if (UMapForgeNode_Bounds* N = B.Add<UMapForgeNode_Bounds>(TEXT("Bounds")))
 	{
 		N->bOrganicEdge = false; // The rock is the edge.
@@ -1204,7 +1204,7 @@ bool UMapForgeExampleLibrary::BuildCaveExampleGraph(UMapForgeGraph* Graph, bool 
 	}
 	B.Add<UMapForgeNode_CaveChambers>(TEXT("Chambers"));
 
-	// --- Topology ------------------------------------------------------------------------------------------------------
+	// Topology
 	if (UMapForgeNode_PlacePortals* N = B.Add<UMapForgeNode_PlacePortals>(TEXT("Portals")))
 	{
 		N->MinSpacing = 6000.f;
@@ -1237,7 +1237,7 @@ bool UMapForgeExampleLibrary::BuildCaveExampleGraph(UMapForgeGraph* Graph, bool 
 	}
 	B.Add<UMapForgeNode_Tunnels>(TEXT("Tunnels"));
 
-	// --- Floor ---------------------------------------------------------------------------------------------------------
+	// Floor
 	if (UMapForgeNode_NoiseHeight* N = B.Add<UMapForgeNode_NoiseHeight>(TEXT("Height")))
 	{
 		N->Wavelength = 5000.f;
@@ -1251,7 +1251,7 @@ bool UMapForgeExampleLibrary::BuildCaveExampleGraph(UMapForgeGraph* Graph, bool 
 		N->BlendRadius = 500.f;
 	}
 
-	// --- Anchors, masks, validation ------------------------------------------------------------------------------------
+	// Anchors, masks, validation
 	B.Add<UMapForgeNode_POIAnchors>(TEXT("POIAnchors"));
 	if (UMapForgeNode_ScatterAnchors* N = B.Add<UMapForgeNode_ScatterAnchors>(TEXT("Camps")))
 	{
@@ -1301,7 +1301,7 @@ bool UMapForgeExampleLibrary::BuildCaveExampleGraph(UMapForgeGraph* Graph, bool 
 	}
 	B.Add<UMapForgeNode_LayoutOutput>(TEXT("Output"));
 
-	// --- Editor layout -------------------------------------------------------------------------------------------------
+	// Editor layout
 	enum EBand : int32 { Cave, Floor, Anchors };
 	Layout.Place(TEXT("Bounds"), Cave, 0);
 	Layout.Place(TEXT("Poisson"), Cave, 1);
@@ -1323,7 +1323,7 @@ bool UMapForgeExampleLibrary::BuildCaveExampleGraph(UMapForgeGraph* Graph, bool 
 	Layout.Place(TEXT("Counts"), Anchors, 11, 1);
 	Layout.Place(TEXT("Output"), Floor, 12);
 
-	// --- Links ---------------------------------------------------------------------------------------------------------
+	// Links
 	Layout.Link(TEXT("Bounds"), TEXT("Domain"), TEXT("Poisson"), TEXT("Domain"));
 	Layout.Link(TEXT("Poisson"), TEXT("Points"), TEXT("SelectChambers"), TEXT("Points"));
 	Layout.Link(TEXT("Bounds"), TEXT("Domain"), TEXT("Chambers"), TEXT("Domain"));
@@ -1389,7 +1389,7 @@ bool UMapForgeExampleLibrary::BuildCaveExampleGraph(UMapForgeGraph* Graph, bool 
 	Layout.Finish({ TEXT("Cave: chambers, portals, POIs, tunnels"), TEXT("Floor"), TEXT("Anchors, masks and validation") },
 		{ FLinearColor(0.3f, 0.22f, 0.15f), FLinearColor(0.25f, 0.25f, 0.25f), FLinearColor(0.4f, 0.15f, 0.15f) });
 
-	// --- Exposed parameters ------------------------------------------------------------------------------------------
+	// Exposed parameters
 	B.Bind(TEXT("Bounds"), GET_MEMBER_NAME_CHECKED(UMapForgeNode_Bounds, SizeX), TEXT("MapSize"), 26000.0);
 	B.Bind(TEXT("Bounds"), GET_MEMBER_NAME_CHECKED(UMapForgeNode_Bounds, SizeY), TEXT("MapSize"), 26000.0);
 	B.Bind(TEXT("SelectChambers"), GET_MEMBER_NAME_CHECKED(UMapForgeNode_SelectN, Count), TEXT("ChamberCount"), 7.0);
@@ -1472,7 +1472,6 @@ bool UMapForgeExampleLibrary::ConfigureCaveMapType(UMapForgeMapType* MapType, UM
 	return Graph && Theme;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // The room-kit crypt
 
 namespace UE::MapForge::Examples
@@ -1634,7 +1633,7 @@ bool UMapForgeExampleLibrary::BuildCryptExampleGraph(UMapForgeGraph* Graph, UMap
 	FGraphBuilder B(*Graph);
 	FBusLayout Layout(*Graph, B, bEditorLayout);
 
-	// --- Rooms ---------------------------------------------------------------------------------------------------------
+	// Rooms
 	if (UMapForgeNode_RoomGrammar* N = B.Add<UMapForgeNode_RoomGrammar>(TEXT("Grammar")))
 	{
 		N->BranchCountMin = 1;
@@ -1654,7 +1653,7 @@ bool UMapForgeExampleLibrary::BuildCryptExampleGraph(UMapForgeGraph* Graph, UMap
 		Light.Radius = 100.f;
 	}
 
-	// --- Anchors and validation ----------------------------------------------------------------------------------------
+	// Anchors and validation
 	B.Add<UMapForgeNode_AssignAreaLevel>(TEXT("AreaLevel"));
 	if (UMapForgeNode_PlayerStart* N = B.Add<UMapForgeNode_PlayerStart>(TEXT("Arrivals")))
 	{
@@ -1685,7 +1684,7 @@ bool UMapForgeExampleLibrary::BuildCryptExampleGraph(UMapForgeGraph* Graph, UMap
 	}
 	B.Add<UMapForgeNode_LayoutOutput>(TEXT("Output"));
 
-	// --- Editor layout -------------------------------------------------------------------------------------------------
+	// Editor layout
 	enum EBand : int32 { Rooms, Anchors };
 	Layout.Place(TEXT("Grammar"), Rooms, 0);
 	Layout.Place(TEXT("Place"), Rooms, 1);
@@ -1695,7 +1694,7 @@ bool UMapForgeExampleLibrary::BuildCryptExampleGraph(UMapForgeGraph* Graph, UMap
 	Layout.Place(TEXT("Counts"), Anchors, 3, 1);
 	Layout.Place(TEXT("Output"), Rooms, 4);
 
-	// --- Links ---------------------------------------------------------------------------------------------------------
+	// Links
 	Layout.Link(TEXT("Grammar"), TEXT("RoomGraph"), TEXT("Place"), TEXT("RoomGraph"));
 
 	Layout.Link(TEXT("Place"), TEXT("Portals"), TEXT("AreaLevel"), TEXT("Portals"));
@@ -1723,7 +1722,7 @@ bool UMapForgeExampleLibrary::BuildCryptExampleGraph(UMapForgeGraph* Graph, UMap
 	Layout.Finish({ TEXT("Rooms: grammar and module placement"), TEXT("Anchors and validation") },
 		{ FLinearColor(0.3f, 0.25f, 0.2f), FLinearColor(0.4f, 0.15f, 0.15f) });
 
-	// --- Exposed parameters ------------------------------------------------------------------------------------------
+	// Exposed parameters
 	B.Bind(TEXT("AreaLevel"), GET_MEMBER_NAME_CHECKED(UMapForgeNode_AssignAreaLevel, BaseLevel), TEXT("AreaLevel"), 2.0);
 	B.Bind(TEXT("Grammar"), GET_MEMBER_NAME_CHECKED(UMapForgeNode_RoomGrammar, MainPathMin), TEXT("MainPathMin"), 5.0);
 	B.Bind(TEXT("Grammar"), GET_MEMBER_NAME_CHECKED(UMapForgeNode_RoomGrammar, MainPathMax), TEXT("MainPathMax"), 7.0);

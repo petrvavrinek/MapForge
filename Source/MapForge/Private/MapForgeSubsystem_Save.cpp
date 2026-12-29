@@ -69,6 +69,7 @@ bool UMapForgeSubsystem::ExportSession(FMapForgeSessionSave& OutSave) const
 	}
 	OutSave.WorldAsset = WorldAsset.Get();
 	OutSave.WorldSeed = Rolled.WorldSeed;
+	OutSave.Options = SessionOptions;
 	OutSave.WorldHash = ComputeWorldHash(Rolled);
 
 	for (const FMapForgeInstanceRecord& Record : Records)
@@ -147,9 +148,20 @@ bool UMapForgeSubsystem::ImportSession(const FMapForgeSessionSave& Save, bool bR
 			return false;
 		}
 	}
-	if (!StartSession(LoadedWorld, Save.WorldSeed))
+	if (!StartSessionWithOptions(LoadedWorld, Save.WorldSeed, Save.Options))
 	{
 		return false;
+	}
+	// A persistent node can be older than the world around it, so its seed does not come from the world seed.
+	for (const FMapForgeSavedNode& Node : Save.Nodes)
+	{
+		FMapForgeInstanceRecord* Record = FindRecord(Node.Id);
+		FMapForgeRolledNode* RolledNode = Rolled.Nodes.FindByPredicate([&Node](const FMapForgeRolledNode& N) { return N.Id == Node.Id; });
+		if (Record && RolledNode && Record->Node.bPersistent && FSoftObjectPath(Record->Node.MapType.Get()) == Node.MapType)
+		{
+			Record->Node.Seed = Node.Seed;
+			RolledNode->Seed = Node.Seed;
+		}
 	}
 
 	const uint64 WorldHash = ComputeWorldHash(Rolled);

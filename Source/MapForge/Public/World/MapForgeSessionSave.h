@@ -4,10 +4,9 @@
 #include "GameFramework/SaveGame.h"
 #include "Minimap/MapForgeMinimap.h"
 #include "World/MapForgeInstanceState.h"
+#include "World/MapForgeWorldAsset.h"
 
 #include "MapForgeSessionSave.generated.h"
-
-class UMapForgeWorldAsset;
 
 /** Saved state of one world node. */
 USTRUCT(BlueprintType)
@@ -75,7 +74,7 @@ struct MAPFORGE_API FMapForgeSessionSave
 {
 	GENERATED_BODY()
 
-	static constexpr int32 CurrentVersion = 1;
+	static constexpr int32 CurrentVersion = 2;
 
 	UPROPERTY(SaveGame, VisibleAnywhere, BlueprintReadOnly, Category = "MapForge|Save")
 	int32 Version = CurrentVersion;
@@ -85,6 +84,10 @@ struct MAPFORGE_API FMapForgeSessionSave
 
 	UPROPERTY(SaveGame, VisibleAnywhere, BlueprintReadOnly, Category = "MapForge|Save")
 	int32 WorldSeed = 0;
+
+	/** Empty in saves of version 1. */
+	UPROPERTY(SaveGame, VisibleAnywhere, BlueprintReadOnly, Category = "MapForge|Save")
+	FMapForgeSessionOptions Options;
 
 	/**
 	 * Hash of the rolled world (node ids, Map Types, seeds).

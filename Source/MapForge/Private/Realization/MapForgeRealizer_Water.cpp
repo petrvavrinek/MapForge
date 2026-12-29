@@ -80,6 +80,46 @@ namespace UE::MapForge::WaterRealizer
 			Values[I] = Sum / Count;
 		}
 	}
+
+	/**
+	 * In a tight bend the inner edge of a ribbon folds back and forms a loop, and the higher water would stand over the lower water after the bend.
+	 * All samples of such a loop move to where the edge crosses itself, at the lower of the two levels: the ribbon fans around that point.
+	 */
+	void RemoveEdgeLoops(TConstArrayView<FVector2D> Points, double MaxLoopLength, TArray<FVector2D>& Edge, TArray<double>& Levels)
+	{
+		for (int32 I = 0; I + 1 < Edge.Num(); ++I)
+		{
+			int32 LoopEnd = INDEX_NONE;
+			FVector2D Crossing = FVector2D::ZeroVector;
+			double Level = 0.0;
+			double Length = 0.0;
+			for (int32 J = I + 2; J + 1 < Edge.Num(); ++J)
+			{
+				Length += FVector2D::Distance(Points[J - 1], Points[J]);
+				if (Length > MaxLoopLength)
+				{
+					break;
+				}
+				FVector2D Hit;
+				double T = 0.0, U = 0.0;
+				if (UE::MapForge::Geometry::SegmentIntersection(Edge[I], Edge[I + 1], Edge[J], Edge[J + 1], Hit, T, U))
+				{
+					LoopEnd = J;
+					Crossing = Hit;
+					Level = FMath::Min(FMath::Lerp(Levels[I], Levels[I + 1], T), FMath::Lerp(Levels[J], Levels[J + 1], U));
+				}
+			}
+			if (LoopEnd != INDEX_NONE)
+			{
+				for (int32 K = I + 1; K <= LoopEnd; ++K)
+				{
+					Edge[K] = Crossing;
+					Levels[K] = Level;
+				}
+				I = LoopEnd - 1;
+			}
+		}
+	}
 }
 
 UMapForgeRealizer_Water::UMapForgeRealizer_Water()
@@ -260,7 +300,7 @@ void UMapForgeRealizer_Water::Prepare(FMapForgePrepareContext& Ctx)
 		for (int32 I = 0; I < Levels.Num(); ++I)
 		{
 			const double Depth = FMath::Max(Banks[I] - Heights.Sample(Points[I]), 0.0);
-			Levels[I] = FMath::Clamp(Levels[I], Banks[I] - Depth * 0.25, Banks[I]);
+			Levels[I] = FMath::Clamp(Levels[I], Banks[I] - Depth * 0.15, Banks[I]);
 			if (I > 0)
 			{
 				Levels[I] = FMath::Min(Levels[I], Levels[I - 1]); // Never flows uphill.
@@ -340,27 +380,50 @@ void UMapForgeRealizer_Water::Prepare(FMapForgePrepareContext& Ctx)
 			}
 		}
 
+		TArray<FVector2D> Edges[2];
+		TArray<double> EdgeLevels[2];
+		for (int32 SideIndex = 0; SideIndex < 2; ++SideIndex)
+		{
+			const double Sign = SideIndex == 0 ? 1.0 : -1.0;
+			double Widest = 0.0;
+			for (int32 I = 0; I < Points.Num(); ++I)
+			{
+				const double Offset = HalfWidths[I] + Reaches[SideIndex][I];
+				Edges[SideIndex].Add(Points[I] + Normals[I] * (Sign * Offset));
+				Widest = FMath::Max(Widest, Offset);
+			}
+			EdgeLevels[SideIndex] = Levels;
+			RemoveEdgeLoops(Points, Widest * 4.0, Edges[SideIndex], EdgeLevels[SideIndex]);
+		}
+
+		// Left edge, centre and right edge per sample: the centre keeps the water's depth where an edge was moved.
 		FSurfaceBuilder Builder;
 		double Along = 0.0;
+		FIndex3i Previous;
 		for (int32 I = 0; I < Points.Num(); ++I)
 		{
 			if (I > 0)
 			{
 				Along += FVector2D::Distance(Points[I - 1], Points[I]);
 			}
-			const double HalfWidth = HalfWidths[I];
-			const double Z = Levels[I] - SurfaceOffset;
-			const float V = float(Along / FMath::Max(2.0 * (HalfWidth + ShoreOverlap), 1.0));
-			const FVector2D Left = Points[I] + Normals[I] * (HalfWidth + Reaches[0][I]);
-			const FVector2D Right = Points[I] - Normals[I] * (HalfWidth + Reaches[1][I]);
-			Builder.AddVertex(FVector3d(Left.X, Left.Y, Z), FVector2f(0.f, V));
-			Builder.AddVertex(FVector3d(Right.X, Right.Y, Z), FVector2f(1.f, V));
+			const float V = float(Along / FMath::Max(2.0 * (HalfWidths[I] + ShoreOverlap), 1.0));
+			// Samples of a removed loop share one vertex: the bend is a closed fan.
+			const auto AddEdgeVertex = [&](int32 SideIndex, int32 PreviousVertex)
+			{
+				const FVector2D& P = Edges[SideIndex][I];
+				return I > 0 && P == Edges[SideIndex][I - 1] ? PreviousVertex : Builder.AddVertex(FVector3d(P.X, P.Y, EdgeLevels[SideIndex][I] - SurfaceOffset), FVector2f(float(SideIndex), V));
+			};
+			const int32 Left = AddEdgeVertex(0, Previous.A);
+			const int32 Center = Builder.AddVertex(FVector3d(Points[I].X, Points[I].Y, Levels[I] - SurfaceOffset), FVector2f(0.5f, V));
+			const int32 Right = AddEdgeVertex(1, Previous.C);
 			if (I > 0)
 			{
-				const int32 L0 = 2 * (I - 1), R0 = L0 + 1, L1 = 2 * I, R1 = L1 + 1;
-				Builder.AddTriangle(L0, R0, R1);
-				Builder.AddTriangle(L0, R1, L1);
+				Builder.AddTriangle(Previous.A, Previous.B, Center);
+				Builder.AddTriangle(Previous.A, Center, Left);
+				Builder.AddTriangle(Previous.B, Previous.C, Center);
+				Builder.AddTriangle(Center, Previous.C, Right);
 			}
+			Previous = FIndex3i(Left, Center, Right);
 		}
 		Bodies.Add({ Builder.Mesh, RiverMaterial });
 		Ctx.RequestAsset(RiverMaterial);

@@ -22,7 +22,6 @@ namespace UE::MapForge::TopologyNodes
 	}
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Place Portals
 
 FMapForgePortalSlot::FMapForgePortalSlot()
@@ -210,7 +209,9 @@ EMapForgeNodeResult UMapForgeNode_PlacePortals::Execute(FMapForgeNodeContext& Ct
 							continue;
 						}
 					}
-					if (!Domain->IsInside(Candidate.Pos) || (Domain->HasWalls() && Domain->GetClearance(Candidate.Pos) < Inset * 0.75))
+					// A cave wall position is only as exact as its distance grid.
+					const double MinClearance = Domain->HasWalls() ? Inset * 0.75 : Inset;
+					if (!Domain->IsInside(Candidate.Pos) || Domain->GetClearance(Candidate.Pos) < MinClearance)
 					{
 						continue;
 					}
@@ -257,7 +258,6 @@ EMapForgeNodeResult UMapForgeNode_PlacePortals::Execute(FMapForgeNodeContext& Ct
 	return EMapForgeNodeResult::Success;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Place POIs
 
 FMapForgePOIRule::FMapForgePOIRule()
@@ -416,7 +416,6 @@ EMapForgeNodeResult UMapForgeNode_PlacePOIs::Execute(FMapForgeNodeContext& Ctx) 
 	return EMapForgeNodeResult::Success;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Connect
 
 UMapForgeNode_Connect::UMapForgeNode_Connect()
@@ -486,7 +485,12 @@ EMapForgeNodeResult UMapForgeNode_Connect::Execute(FMapForgeNodeContext& Ctx) co
 
 	auto Dist = [&](int32 A, int32 B) { return FVector2D::Distance(Nodes[A].Position, Nodes[B].Position); };
 
-	// Prim's MST, lowest index on ties.
+	// Portals come first in Nodes, the POIs after them.
+	const int32 FirstPOI = Portals->Portals.Num();
+	const bool bLeafPortals = bPortalsEndRoutes && FirstPOI < Num;
+	auto IsLeaf = [&](int32 I) { return bLeafPortals && Nodes[I].bIsPortal; };
+
+	// Prim's MST, lowest index on ties. Leaf portals join after all POIs and nothing is attached to them.
 	TArray<bool> InTree;
 	InTree.SetNumZeroed(Num);
 	TArray<double> BestDist;
@@ -494,13 +498,17 @@ EMapForgeNodeResult UMapForgeNode_Connect::Execute(FMapForgeNodeContext& Ctx) co
 	TArray<int32> BestParent;
 	BestParent.Init(INDEX_NONE, Num);
 	TArray<TPair<int32, int32>> TreeEdges;
-	BestDist[0] = 0.0;
+	BestDist[bLeafPortals ? FirstPOI : 0] = 0.0;
 	for (int32 Step = 0; Step < Num; ++Step)
 	{
 		int32 Next = INDEX_NONE;
 		for (int32 I = 0; I < Num; ++I)
 		{
-			if (!InTree[I] && (Next == INDEX_NONE || BestDist[I] < BestDist[Next]))
+			if (InTree[I])
+			{
+				continue;
+			}
+			if (Next == INDEX_NONE || (IsLeaf(Next) == IsLeaf(I) ? BestDist[I] < BestDist[Next] : IsLeaf(Next)))
 			{
 				Next = I;
 			}
@@ -509,6 +517,10 @@ EMapForgeNodeResult UMapForgeNode_Connect::Execute(FMapForgeNodeContext& Ctx) co
 		if (BestParent[Next] != INDEX_NONE)
 		{
 			TreeEdges.Emplace(BestParent[Next], Next);
+		}
+		if (IsLeaf(Next))
+		{
+			continue;
 		}
 		for (int32 I = 0; I < Num; ++I)
 		{
@@ -580,7 +592,7 @@ EMapForgeNodeResult UMapForgeNode_Connect::Execute(FMapForgeNodeContext& Ctx) co
 	{
 		for (int32 B = A + 1; B < Num; ++B)
 		{
-			if (!Adjacent[A].Contains(B) && Dist(A, B) <= MaxLen)
+			if (!IsLeaf(A) && !IsLeaf(B) && !Adjacent[A].Contains(B) && Dist(A, B) <= MaxLen)
 			{
 				Candidates.Emplace(Dist(A, B), TPair<int32, int32>(A, B));
 			}
@@ -658,7 +670,6 @@ EMapForgeNodeResult UMapForgeNode_Connect::Execute(FMapForgeNodeContext& Ctx) co
 	return EMapForgeNodeResult::Success;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Assign Area Level
 
 void UMapForgeNode_AssignAreaLevel::DeclarePins(FMapForgePinDeclarations& Pins) const

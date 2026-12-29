@@ -167,7 +167,7 @@ FMapForgeCaveWallMesh UMapForgeRealizer_CaveWalls::BuildWallMesh(const FMapLayou
 		Out.bCap.Add(bIsCap);
 	};
 
-	// --- Marching squares: per cell, the rock polygon(s) become cap fans, their contour sides become wall strips ----
+	// Marching squares: per cell, the rock polygon(s) become cap fans, their contour sides become wall strips
 	TArray<FCellItem, TInlineAllocator<8>> Items;
 	TArray<FCellItem, TInlineAllocator<8>> Polygon;
 	TArray<const FEdgeVertices*, TInlineAllocator<8>> ItemEdges;
@@ -278,7 +278,7 @@ FMapForgeCaveWallMesh UMapForgeRealizer_CaveWalls::BuildWallMesh(const FMapLayou
 		}
 	}
 
-	// --- Normals (area-weighted, separately for walls and cap: the shared top edge is a hard crease) ---------------
+	// Normals (area-weighted, separately for walls and cap: the shared top edge is a hard crease)
 	Out.WallNormals.SetNumZeroed(Out.Positions.Num());
 	Out.CapNormals.SetNumZeroed(Out.Positions.Num());
 	for (int32 T = 0; T < Out.Triangles.Num(); ++T)
@@ -288,7 +288,7 @@ FMapForgeCaveWallMesh UMapForgeRealizer_CaveWalls::BuildWallMesh(const FMapLayou
 	for (FVector3f& N : Out.WallNormals) { N = N.GetSafeNormal(); }
 	for (FVector3f& N : Out.CapNormals) { N = N.GetSafeNormal(UE_SMALL_NUMBER, FVector3f::UpVector); }
 
-	// --- Chunks: the heightfield's chunk grid when there is one -----------------------------------------------------
+	// Chunks: the heightfield's chunk grid when there is one
 	const FMapHeightField& HF = Layout.HeightField;
 	Out.MaskBounds = FBox2D(Grid.Origin, Grid.Position(Grid.SizeX - 1, Grid.SizeY - 1));
 	Out.ChunkOrigin = HF.IsValid() ? HF.Origin : Grid.Origin;

@@ -127,8 +127,6 @@ namespace UE::MapForge::Editor
 		}
 	}
 
-	// -----------------------------------------------------------------------------------------------------------------
-
 	void FWorldSelectionDetails::CustomizeDetails(IDetailLayoutBuilder& Builder)
 	{
 		using namespace WorldDetailsPrivate;
@@ -225,8 +223,6 @@ namespace UE::MapForge::Editor
 			}
 		}
 	}
-
-	// -----------------------------------------------------------------------------------------------------------------
 
 	void FSideAreaRuleCustomization::CustomizeHeader(TSharedRef<IPropertyHandle> Handle, FDetailWidgetRow& Row, IPropertyTypeCustomizationUtils& Utils)
 	{

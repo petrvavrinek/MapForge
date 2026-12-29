@@ -76,7 +76,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "MapForge|Portals", meta = (ClampMin = "0"))
 	float MinSpacing = 20000.f;
 
-	/** Boundary placement: distance from the boundary into the map, cm. Region / Wall placement in a cave: clearance from the walls. */
+	/** Boundary placement: distance from the boundary into the map, cm. Region placement: smallest distance to it. In a cave: clearance from the walls. */
 	UPROPERTY(EditAnywhere, Category = "MapForge|Portals", meta = (ClampMin = "0"))
 	float BoundaryInset = 1200.f;
 
@@ -222,6 +222,14 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "MapForge|Connect", meta = (Categories = "MapForge.Path"))
 	FGameplayTag BranchEdgeType;
+
+	/**
+	 * Every portal is the end of one route, to its nearest POI, and no route continues through it.
+	 * For portals inside the map, where they would otherwise become stops on the way.
+	 * Without POIs this has no effect.
+	 */
+	UPROPERTY(EditAnywhere, Category = "MapForge|Connect")
+	bool bPortalsEndRoutes = false;
 
 	virtual void DeclarePins(FMapForgePinDeclarations& Pins) const override;
 	virtual EMapForgeNodeResult Execute(FMapForgeNodeContext& Ctx) const override;

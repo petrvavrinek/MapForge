@@ -73,7 +73,6 @@ AMapForgeInstance* UMapForgeSubsystem::SpawnInstanceActor(FName WorldNode, int32
 	return Instance;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Server side
 
 FMapForgeInstanceNetInfo UMapForgeSubsystem::MakeNetInfo(FName WorldNode) const
@@ -416,7 +415,6 @@ void UMapForgeSubsystem::RequestLayoutSnapshot(FName WorldNode, TFunction<void(T
 	});
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Client copies
 
 FMapForgeClientInstance* UMapForgeSubsystem::FindClientInstanceMutable(FName WorldNode)
@@ -738,7 +736,6 @@ void UMapForgeSubsystem::TickClientInstances()
 	}
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Ready check (server)
 
 bool UMapForgeSubsystem::StartReadyCheck(APlayerController* Instigator, const FMapForgeRolledLink& Link, AMapForgePortal* Portal)
@@ -844,7 +841,6 @@ void UMapForgeSubsystem::FinishReadyCheck(bool bPassed, const FString& Reason)
 	}
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Pre-warming
 
 void UMapForgeSubsystem::PrewarmMapType(const UMapForgeMapType* MapType)

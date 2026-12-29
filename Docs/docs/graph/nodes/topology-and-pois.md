@@ -18,12 +18,12 @@ Places the map's portal slots on the boundary or inside regions, keeping a minim
 **Inputs:** `Domain` (Domain), `Regions` (Regions)  
 **Outputs:** `Portals` (Portals)
 
-| Setting        | Type                | Default | Description                                                                                                                   |
-| -------------- | ------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Slots          | array of PortalSlot |         | Placed in order: put the entry first.                                                                                         |
-| Min Spacing    | float               | 20000   | cm.                                                                                                                           |
-| Boundary Inset | float               | 1200    | Boundary placement: distance from the boundary into the map, cm. Region / Wall placement in a cave: clearance from the walls. |
-| Candidates     | int                 | 32      | Random candidates evaluated per portal.                                                                                       |
+| Setting        | Type                | Default | Description                                                                                                                                      |
+| -------------- | ------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Slots          | array of PortalSlot |         | Placed in order: put the entry first.                                                                                                            |
+| Min Spacing    | float               | 20000   | cm.                                                                                                                                              |
+| Boundary Inset | float               | 1200    | Boundary placement: distance from the boundary into the map, cm. Region placement: smallest distance to it. In a cave: clearance from the walls. |
+| Candidates     | int                 | 32      | Random candidates evaluated per portal.                                                                                                          |
 
 ### Portal Slot
 
@@ -93,14 +93,15 @@ Abstract connectivity over portals + POIs: minimum spanning tree plus K loop edg
 **Inputs:** `Portals` (Portals), `POIs` (POIs, optional)  
 **Outputs:** `Graph` (Graph)
 
-| Setting          | Type          | Default | Description                                                                                          |
-| ---------------- | ------------- | ------- | ---------------------------------------------------------------------------------------------------- |
-| Loop Edges       | int           | 2       | Extra edges that close loops.                                                                        |
-| Max Edge Length  | float         | 40000   | Loop edges longer than this are never added, cm. Longer tree edges produce a warning.                |
-| Loop Min Detour  | float         | 1.6     | A loop edge is only added if the existing route between its ends is at least this many times longer. |
-| Main Route Keys  | array of name |         | Portal keys of the main route, in order. Tree edges on the route between them get MainEdgeType.      |
-| Main Edge Type   | tag           |         |                                                                                                      |
-| Branch Edge Type | tag           |         |                                                                                                      |
+| Setting            | Type          | Default | Description                                                                                                                                                                                                   |
+| ------------------ | ------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Loop Edges         | int           | 2       | Extra edges that close loops.                                                                                                                                                                                 |
+| Max Edge Length    | float         | 40000   | Loop edges longer than this are never added, cm. Longer tree edges produce a warning.                                                                                                                         |
+| Loop Min Detour    | float         | 1.6     | A loop edge is only added if the existing route between its ends is at least this many times longer.                                                                                                          |
+| Main Route Keys    | array of name |         | Portal keys of the main route, in order. Tree edges on the route between them get MainEdgeType.                                                                                                               |
+| Main Edge Type     | tag           |         |                                                                                                                                                                                                               |
+| Branch Edge Type   | tag           |         |                                                                                                                                                                                                               |
+| Portals End Routes | bool          | false   | Every portal is the end of one route, to its nearest POI, and no route continues through it. For portals inside the map, where they would otherwise become stops on the way. Without POIs this has no effect. |
 
 ## Assign Area Level
 

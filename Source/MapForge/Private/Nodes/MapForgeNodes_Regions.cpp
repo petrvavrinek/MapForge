@@ -12,7 +12,6 @@ FMapForgeRegionTagRule::FMapForgeRegionTagRule()
 	ExcludedTags.AddTag(MapForgeTags::Region_Rim);
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Assign Region Tags
 
 void UMapForgeNode_AssignRegionTags::DeclarePins(FMapForgePinDeclarations& Pins) const
@@ -168,7 +167,6 @@ EMapForgeNodeResult UMapForgeNode_AssignRegionTags::Execute(FMapForgeNodeContext
 	return EMapForgeNodeResult::Success;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Merge Regions
 
 void UMapForgeNode_MergeRegions::DeclarePins(FMapForgePinDeclarations& Pins) const

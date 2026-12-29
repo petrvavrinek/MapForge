@@ -45,7 +45,6 @@ FString FMapForgeInstanceInfo::ToString() const
 		LayoutHash ? *UE::MapForge::LayoutHashToString(LayoutHash) : TEXT("-"));
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Subsystem basics
 
 void UMapForgeSubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -145,35 +144,47 @@ void UMapForgeSubsystem::Tick(float DeltaTime)
 	UpdateLocalVisibility();
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Session
+
+bool UMapForgeSubsystem::CheckWorld(const UMapForgeWorldAsset& World) const
+{
+	TArray<FString> Errors;
+	TArray<FString> Warnings;
+	World.Validate(Errors, Warnings);
+	for (const FString& W : Warnings)
+	{
+		UE_VLOG_UELOG(this, LogMapForge, Warning, TEXT("%s: %s"), *World.GetName(), *W);
+	}
+	for (const FString& E : Errors)
+	{
+		UE_VLOG_UELOG(this, LogMapForge, Error, TEXT("%s: %s"), *World.GetName(), *E);
+	}
+	return Errors.IsEmpty();
+}
 
 bool UMapForgeSubsystem::StartSession(UMapForgeWorldAsset* InWorldAsset, int32 WorldSeed)
 {
+	return StartSessionWithOptions(InWorldAsset, WorldSeed, FMapForgeSessionOptions());
+}
+
+bool UMapForgeSubsystem::StartSessionWithOptions(UMapForgeWorldAsset* InWorldAsset, int32 WorldSeed, const FMapForgeSessionOptions& Options)
+{
+	// A copy: the caller may pass the options of the session that ends here.
+	const FMapForgeSessionOptions NewOptions = Options;
 	EndSession();
 	if (!InWorldAsset)
 	{
 		UE_VLOG_UELOG(this, LogMapForge, Error, TEXT("StartSession: no World asset."));
 		return false;
 	}
-	TArray<FString> Errors;
-	TArray<FString> Warnings;
-	InWorldAsset->Validate(Errors, Warnings);
-	for (const FString& W : Warnings)
-	{
-		UE_VLOG_UELOG(this, LogMapForge, Warning, TEXT("%s: %s"), *InWorldAsset->GetName(), *W);
-	}
-	for (const FString& E : Errors)
-	{
-		UE_VLOG_UELOG(this, LogMapForge, Error, TEXT("%s: %s"), *InWorldAsset->GetName(), *E);
-	}
-	if (!Errors.IsEmpty())
+	if (!CheckWorld(*InWorldAsset))
 	{
 		return false;
 	}
 
 	WorldAsset = InWorldAsset;
-	Rolled = InWorldAsset->Roll(WorldSeed);
+	SessionOptions = NewOptions;
+	Rolled = InWorldAsset->RollWithOptions(WorldSeed, SessionOptions);
 	Records.Reset();
 	Records.Reserve(Rolled.Nodes.Num()); // Never grows afterwards: records are referenced while callbacks are pending.
 	for (const FMapForgeRolledNode& Node : Rolled.Nodes)
@@ -182,6 +193,92 @@ bool UMapForgeSubsystem::StartSession(UMapForgeWorldAsset* InWorldAsset, int32 W
 		Record.Node = Node;
 	}
 	UE_VLOG_UELOG(this, LogMapForge, Log, TEXT("MapForge session started: %s\n%s"), *InWorldAsset->GetName(), *Rolled.ToString());
+	return true;
+}
+
+bool UMapForgeSubsystem::StartNextSession(UMapForgeWorldAsset* InWorldAsset, int32 WorldSeed, const FMapForgeSessionOptions& Options, FString& OutReason)
+{
+	check(IsInGameThread());
+	OutReason.Reset();
+	const UWorld* World = GetWorld();
+	if (!HasSession() || !World || World->GetNetMode() == NM_Client)
+	{
+		OutReason = TEXT("No MapForge session is running here.");
+		return false;
+	}
+	if (ReadyCheck.bActive)
+	{
+		OutReason = TEXT("A ready check is running.");
+		return false;
+	}
+	if (!InWorldAsset || !CheckWorld(*InWorldAsset))
+	{
+		OutReason = InWorldAsset ? FString::Printf(TEXT("The world %s has errors."), *InWorldAsset->GetName()) : FString(TEXT("No World asset."));
+		return false;
+	}
+
+	const FMapForgeSessionOptions NewOptions = Options;
+	FMapForgeRolledWorld Next = InWorldAsset->RollWithOptions(WorldSeed, NewOptions);
+	TArray<FName> Kept;
+	for (const FMapForgeInstanceRecord& Record : Records)
+	{
+		const FMapForgeRolledNode* Node = Record.Node.bPersistent ? Next.FindNode(Record.Node.Id) : nullptr;
+		if (Node && Node->bPersistent && Node->MapType == Record.Node.MapType && Node->VariableOverrides == Record.Node.VariableOverrides)
+		{
+			Kept.Add(Record.Node.Id);
+		}
+	}
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APlayerController* PC = It->Get();
+		const UMapForgeTravelComponent* Travel = PC ? PC->FindComponentByClass<UMapForgeTravelComponent>() : nullptr;
+		if (Travel && Travel->IsTravelling())
+		{
+			OutReason = FString::Printf(TEXT("%s is travelling."), *PC->GetName());
+			return false;
+		}
+		const FName Node = GetPlayerInstance(PC);
+		if (!Node.IsNone() && !Kept.Contains(Node))
+		{
+			OutReason = FString::Printf(TEXT("%s is in %s, which is not kept."), *PC->GetName(), *Node.ToString());
+			return false;
+		}
+	}
+
+	for (FMapForgeInstanceRecord& Record : Records)
+	{
+		if (!Kept.Contains(Record.Node.Id))
+		{
+			Unload(Record);
+		}
+	}
+	// Generation that still runs for an unloaded map finds no record that waits for it: generation ids are never used twice.
+	TArray<FMapForgeInstanceRecord> Previous = MoveTemp(Records);
+	Records.Reset();
+	Records.Reserve(Next.Nodes.Num());
+	for (FMapForgeRolledNode& Node : Next.Nodes)
+	{
+		FMapForgeInstanceRecord& Record = Records.AddDefaulted_GetRef();
+		if (Kept.Contains(Node.Id))
+		{
+			Record = MoveTemp(*Previous.FindByPredicate([&Node](const FMapForgeInstanceRecord& R) { return R.Node.Id == Node.Id; }));
+			Node.Seed = Record.Node.Seed;
+		}
+		Record.Node = Node;
+	}
+	WorldAsset = InWorldAsset;
+	SessionOptions = NewOptions;
+	Rolled = MoveTemp(Next);
+	CompiledGraphs.Reset();
+	// Places in maps that are gone. Those players join the party instead.
+	PendingPlayerRestores.RemoveAll([&Kept](const FMapForgeSavedPlayer& Player) { return !Kept.Contains(Player.WorldNode); });
+	if (UMapForgeMinimapSubsystem* Minimap = World->GetSubsystem<UMapForgeMinimapSubsystem>())
+	{
+		Minimap->KeepExploration(Kept);
+	}
+	ForEachPortal([](AMapForgePortal& Portal) { Portal.RefreshLink(); });
+	UE_VLOG_UELOG(this, LogMapForge, Log, TEXT("MapForge session goes on in the next world: %s, %d map(s) kept.\n%s"), *InWorldAsset->GetName(), Kept.Num(), *Rolled.ToString());
+	OnNextSessionStarted.Broadcast();
 	return true;
 }
 
@@ -195,6 +292,7 @@ void UMapForgeSubsystem::EndSession()
 	PendingPlayerRestores.Reset();
 	ReadyCheck = FReadyCheckState();
 	Rolled = FMapForgeRolledWorld();
+	SessionOptions = FMapForgeSessionOptions();
 	WorldAsset = nullptr;
 	CompiledGraphs.Reset();
 	if (UMapForgeMinimapSubsystem* Minimap = GetWorld()->GetSubsystem<UMapForgeMinimapSubsystem>())
@@ -250,7 +348,6 @@ void UMapForgeSubsystem::HandlePostLogin(AGameModeBase* GameMode, APlayerControl
 	EnsureTravelComponent(NewPlayer)->StartTravel(Target, NAME_None, GetWorld()->GetNumPlayerControllers() - 1);
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Records and slots
 
 FMapForgeInstanceRecord* UMapForgeSubsystem::FindRecord(FName WorldNode)
@@ -385,7 +482,6 @@ TArray<FMapForgeInstanceInfo> UMapForgeSubsystem::GetAllInstanceInfos() const
 	return Infos;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Generation and realization
 
 TSharedPtr<const FMapForgeCompiledGraph> UMapForgeSubsystem::GetCompiledGraph(const UMapForgeMapType* MapType, const FMapForgeVariableOverrides& Extra)
@@ -743,7 +839,6 @@ void UMapForgeSubsystem::UnloadInstance(FName WorldNode)
 	}
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Players
 
 void UMapForgeSubsystem::UpdateLifecycle(FMapForgeInstanceRecord& Record)
@@ -885,7 +980,6 @@ void UMapForgeSubsystem::UpdateLocalVisibility()
 	}
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Portals and travel
 
 const FMapForgeRolledLink* UMapForgeSubsystem::FindLink(FName FromNode, FName FromPortal) const
@@ -1079,6 +1173,11 @@ bool UMapForgeSubsystem::GetArrivalTransform(FName WorldNode, FName ArrivalPorta
 
 void UMapForgeSubsystem::RefreshPortals()
 {
+	ForEachPortal([](AMapForgePortal& Portal) { Portal.RefreshState(); });
+}
+
+void UMapForgeSubsystem::ForEachPortal(const TFunctionRef<void(AMapForgePortal&)> Visit) const
+{
 	for (const FMapForgeInstanceRecord& Record : Records)
 	{
 		if (const AMapForgeInstance* Instance = Record.Instance)
@@ -1089,7 +1188,7 @@ void UMapForgeSubsystem::RefreshPortals()
 				{
 					if (IsValid(Portal))
 					{
-						Portal->RefreshState();
+						Visit(*Portal);
 					}
 				}
 			}
@@ -1097,7 +1196,6 @@ void UMapForgeSubsystem::RefreshPortals()
 	}
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // State overlay
 
 const FMapForgeInstanceState* UMapForgeSubsystem::GetInstanceState(FName WorldNode) const
@@ -1158,7 +1256,6 @@ bool UMapForgeSubsystem::HasFlag(FName WorldNode, FName Flag) const
 	return Record && Record->State.HasFlag(Flag);
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Anchor handlers
 
 void UMapForgeSubsystem::RegisterAnchorHandler(FGameplayTag Tag, UObject* Handler)
@@ -1202,7 +1299,6 @@ UObject* UMapForgeSubsystem::FindAnchorHandler(const UMapForgeMapType* MapType, 
 	return Best;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Console commands
 
 namespace UE::MapForge::SubsystemPrivate

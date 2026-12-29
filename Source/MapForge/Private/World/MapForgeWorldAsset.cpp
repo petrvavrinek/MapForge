@@ -4,9 +4,11 @@
 #include "Graph/MapForgeNode.h"
 #include "Hash/CityHash.h"
 #include "MapForgeMapType.h"
+#include "MapForgeModule.h"
 #include "Math/RandomStream.h"
 #include "Misc/DataValidation.h"
 #include "World/MapForgeLinkConditions.h"
+#include "World/MapForgeNetworkRules.h"
 
 #define LOCTEXT_NAMESPACE "MapForgeWorldAsset"
 
@@ -25,6 +27,39 @@ namespace UE::MapForge
 		{
 			return int32(uint32(Hash ^ (Hash >> 32)) & 0x7fffffffu);
 		}
+
+		/** Progress: see UMapForgeWorldAsset::GetNodeProgress. OutUsed collects the names of the variables the graph has. */
+		void ApplyChanges(const TConstArrayView<FMapForgeSessionVariable> Changes, const double Progress, const UMapForgeMapType* MapType, FMapForgeVariableOverrides& Overrides,
+			TSet<FName>& OutUsed)
+		{
+			const UMapForgeGraph* Graph = MapType ? MapType->Graph.Get() : nullptr;
+			for (const FMapForgeSessionVariable& Change : Changes)
+			{
+				const FPropertyBagPropertyDesc* Variable = Graph ? Graph->FindVariable(Change.Name) : nullptr;
+				if (!Variable || !Graph->IsVariableExposed(Variable->ID) || !FMapForgeValueType::FromVariable(*Variable).IsNumeric())
+				{
+					continue;
+				}
+				OutUsed.Add(Change.Name);
+				double Value = Change.bUseEndValue ? FMath::Lerp(Change.Value, Change.EndValue, Progress) : Change.Value;
+				if (Change.Operation == EMapForgeSessionVariableOp::Add)
+				{
+					FMapForgeValueRef Current = Overrides.Find(Variable->ID);
+					if (!Current.Property)
+					{
+						Current = MapType->VariableOverrides.Find(Variable->ID);
+					}
+					if (!Current.Property)
+					{
+						Current = Graph->GetVariableDefault(Variable->ID);
+					}
+					Value += Current.ToNumber();
+				}
+				Overrides.Set(*Variable, FMapForgeValueRef(Value));
+			}
+		}
+
+		void ValidateNetwork(const FMapForgeWorldNetwork& Network, TArray<FMapForgeWorldIssue>& OutIssues);
 	}
 
 	int32 MakeInstanceSeed(int32 WorldSeed, FName WorldNodeId)
@@ -37,6 +72,20 @@ namespace UE::MapForge
 	{
 		const uint64 Inner = CityHash128to64(Uint128_64(uint64(uint32(WorldSeed)), WorldPrivate::HashName(ParentNodeId)));
 		return WorldPrivate::ToSeed(CityHash128to64(Uint128_64(Inner, 0x5eed0000ull + uint64(uint32(SideIndex)))));
+	}
+
+	bool SetPortalSlotCount(const UMapForgeMapType* MapType, FName SlotKey, int32 Count, FMapForgeVariableOverrides& Overrides)
+	{
+		const UMapForgeGraph* Graph = MapType ? MapType->Graph.Get() : nullptr;
+		if (!Graph)
+		{
+			return false;
+		}
+		TArray<FMapForgePortalSlotInfo> Slots;
+		Graph->GetPortalSlots(Slots);
+		const FMapForgePortalSlotInfo* Slot = Slots.FindByPredicate([SlotKey](const FMapForgePortalSlotInfo& S) { return S.Key == SlotKey; });
+		const FPropertyBagPropertyDesc* Variable = Slot ? Graph->FindVariable(Slot->CountVariable) : nullptr;
+		return Variable && Overrides.Set(*Variable, FMapForgeValueRef(double(Count)));
 	}
 
 	FName MakeSlotPortalKey(FName SlotKey, int32 Index, int32 Count)
@@ -108,15 +157,139 @@ const FMapForgeWorldNode* UMapForgeWorldAsset::FindNode(FName Id) const
 	return Nodes.FindByPredicate([Id](const FMapForgeWorldNode& N) { return N.Id == Id; });
 }
 
+FMapForgeWorldNode* FMapForgeWorldNetwork::FindNode(FName Id)
+{
+	return Nodes.FindByPredicate([Id](const FMapForgeWorldNode& N) { return N.Id == Id; });
+}
+
+const FMapForgeWorldNode* FMapForgeWorldNetwork::FindNode(FName Id) const
+{
+	return Nodes.FindByPredicate([Id](const FMapForgeWorldNode& N) { return N.Id == Id; });
+}
+
+TMap<FName, double> FMapForgeWorldNetwork::GetNodeProgress() const
+{
+	TMap<FName, int32> Steps;
+	Steps.Add(StartNode, 0);
+	auto Walk = [&Steps](const FName From, const FName To, const TMap<FName, int32>& Fixed)
+	{
+		const int32* Before = Steps.Find(From);
+		if (!Before || Fixed.Contains(To))
+		{
+			return false;
+		}
+		const int32 Next = *Before + 1;
+		int32& Known = Steps.FindOrAdd(To, MAX_int32);
+		const bool bCloser = Next < Known;
+		Known = FMath::Min(Known, Next);
+		return bCloser;
+	};
+	for (bool bChanged = true; bChanged;)
+	{
+		bChanged = false;
+		for (const FMapForgeWorldLink& Link : Links)
+		{
+			bChanged |= Link.Conditions.IsEmpty() && Walk(Link.FromNode, Link.ToNode, {});
+		}
+	}
+	// The rest, through locked links or against their direction. What was reached before keeps its place.
+	const TMap<FName, int32> Reached = Steps;
+	for (bool bChanged = true; bChanged;)
+	{
+		bChanged = false;
+		for (const FMapForgeWorldLink& Link : Links)
+		{
+			bChanged |= Walk(Link.FromNode, Link.ToNode, Reached);
+			bChanged |= Walk(Link.ToNode, Link.FromNode, Reached);
+		}
+	}
+
+	int32 First = MAX_int32;
+	int32 Last = 0;
+	for (const FMapForgeWorldNode& Node : Nodes)
+	{
+		if (const int32* Step = Node.bPersistent ? nullptr : Steps.Find(Node.Id))
+		{
+			First = FMath::Min(First, *Step);
+			Last = FMath::Max(Last, *Step);
+		}
+	}
+	TMap<FName, double> Progress;
+	for (const FMapForgeWorldNode& Node : Nodes)
+	{
+		const int32* Step = Steps.Find(Node.Id);
+		Progress.Add(Node.Id, Step && Last > First ? FMath::Clamp(double(*Step - First) / double(Last - First), 0.0, 1.0) : 0.0);
+	}
+	return Progress;
+}
+
+TMap<FName, double> UMapForgeWorldAsset::GetNodeProgress() const
+{
+	return MakeNetwork(0, FMapForgeSessionOptions()).GetNodeProgress();
+}
+
+FMapForgeWorldNetwork UMapForgeWorldAsset::MakeNetwork(int32 WorldSeed, const FMapForgeSessionOptions& Options) const
+{
+	FMapForgeWorldNetwork Network;
+	Network.Nodes = Nodes;
+	Network.Links = Links;
+	Network.SideAreas = SideAreas;
+	Network.StartNode = GetStartNode();
+	if (NetworkRules)
+	{
+		NetworkRules->AddToNetwork(WorldSeed, Options, Network);
+	}
+	return Network;
+}
+
+FText UMapForgeWorldAsset::DescribeNode(const FMapForgeRolledNode& Node) const
+{
+	const FText Name = FText::FromString(FName::NameToDisplayString((Node.Name.IsNone() ? Node.Id : Node.Name).ToString(), /*bIsBool*/ false));
+	if (DestinationFormat.IsEmpty())
+	{
+		return Name;
+	}
+	const UMapForgeGraph* Graph = Node.MapType ? Node.MapType->Graph.Get() : nullptr;
+	const FMapForgeVariableOverrides Overrides = Node.MapType ? Node.MapType->CombineOverrides(Node.VariableOverrides) : Node.VariableOverrides;
+	TArray<FString> Parameters;
+	FText::GetFormatPatternParameters(DestinationFormat, Parameters);
+	FFormatNamedArguments Arguments;
+	for (const FString& Parameter : Parameters)
+	{
+		if (Parameter == TEXT("Name"))
+		{
+			Arguments.Add(Parameter, Name);
+			continue;
+		}
+		const FPropertyBagPropertyDesc* Variable = Graph ? Graph->FindVariable(FName(*Parameter)) : nullptr;
+		if (!Variable || !FMapForgeValueType::FromVariable(*Variable).IsNumeric())
+		{
+			return Name;
+		}
+		const FMapForgeValueRef Own = Overrides.Find(Variable->ID);
+		Arguments.Add(Parameter, (Own.Property ? Own : Graph->GetVariableDefault(Variable->ID)).ToNumber());
+	}
+	return FText::Format(DestinationFormat, Arguments);
+}
+
 FMapForgeRolledWorld UMapForgeWorldAsset::Roll(int32 WorldSeed) const
+{
+	return RollWithOptions(WorldSeed, FMapForgeSessionOptions());
+}
+
+FMapForgeRolledWorld UMapForgeWorldAsset::RollWithOptions(int32 WorldSeed, const FMapForgeSessionOptions& Options) const
 {
 	using namespace UE::MapForge;
 
 	FMapForgeRolledWorld World;
 	World.WorldSeed = WorldSeed;
 
+	const FMapForgeWorldNetwork Network = MakeNetwork(WorldSeed, Options);
+	const TMap<FName, double> Progress = Options.Variables.IsEmpty() ? TMap<FName, double>() : Network.GetNodeProgress();
+	TSet<FName> UsedVariables;
+
 	TArray<FMapForgeRolledNode> SideNodes;
-	for (const FMapForgeWorldNode& Node : Nodes)
+	for (const FMapForgeWorldNode& Node : Network.Nodes)
 	{
 		if (Node.Id.IsNone())
 		{
@@ -124,14 +297,22 @@ FMapForgeRolledWorld UMapForgeWorldAsset::Roll(int32 WorldSeed) const
 		}
 		FMapForgeRolledNode& Rolled = World.Nodes.AddDefaulted_GetRef();
 		Rolled.Id = Node.Id;
+		Rolled.Name = Node.Name.IsNone() ? Node.Id : Node.Name;
 		Rolled.MapType = Node.MapType;
 		Rolled.VariableOverrides = Node.VariableOverrides;
 		Rolled.Seed = MakeInstanceSeed(WorldSeed, Node.Id);
+		Rolled.bPersistent = Node.bPersistent;
+		if (!Node.bPersistent)
+		{
+			WorldPrivate::ApplyChanges(Options.Variables, Progress.FindRef(Node.Id), Node.MapType, Rolled.VariableOverrides, UsedVariables);
+		}
+		TSet<FName> UsedByNode;
+		WorldPrivate::ApplyChanges(Node.FinalChanges, Progress.FindRef(Node.Id), Node.MapType, Rolled.VariableOverrides, UsedByNode);
 	}
 
-	for (const FMapForgeWorldLink& Link : Links)
+	for (const FMapForgeWorldLink& Link : Network.Links)
 	{
-		if (!FindNode(Link.FromNode) || !FindNode(Link.ToNode))
+		if (!Network.FindNode(Link.FromNode) || !Network.FindNode(Link.ToNode))
 		{
 			continue;
 		}
@@ -152,14 +333,15 @@ FMapForgeRolledWorld UMapForgeWorldAsset::Roll(int32 WorldSeed) const
 	}
 
 	// Side areas: one stream per parent node, independent of the other nodes and of asset order.
-	for (const FMapForgeSideAreaRules& Entry : SideAreas)
+	for (const FMapForgeSideAreaRules& Entry : Network.SideAreas)
 	{
 		FMapForgeRolledNode* Parent = World.Nodes.FindByPredicate([&](const FMapForgeRolledNode& N) { return N.Id == Entry.Node; });
 		if (!Parent)
 		{
 			continue;
 		}
-		FRandomStream Random(MakeSideAreaSeed(WorldSeed, Entry.Node, -1));
+		// A persistent map keeps its side portals, so what is behind them must not depend on the world seed. Only the seeds of those maps do.
+		FRandomStream Random(MakeSideAreaSeed(Parent->bPersistent ? 0 : WorldSeed, Entry.Node, -1));
 		int32 SideIndex = 0;
 		for (const FMapForgeSideAreaRule& Rule : Entry.Rules)
 		{
@@ -176,18 +358,8 @@ FMapForgeRolledWorld UMapForgeWorldAsset::Roll(int32 WorldSeed) const
 			{
 				Count = 0;
 			}
-			const UMapForgeGraph* ParentGraph = Parent->MapType ? Parent->MapType->Graph.Get() : nullptr;
-			if (ParentGraph)
-			{
-				TArray<FMapForgePortalSlotInfo> ParentSlots;
-				ParentGraph->GetPortalSlots(ParentSlots);
-				const FMapForgePortalSlotInfo* Slot = ParentSlots.FindByPredicate([&Rule](const FMapForgePortalSlotInfo& S) { return S.Key == Rule.PortalSlot; });
-				// Validate reports slots without a variable: their layout ignores the rolled count.
-				if (const FPropertyBagPropertyDesc* Variable = Slot ? ParentGraph->FindVariable(Slot->CountVariable) : nullptr)
-				{
-					Parent->VariableOverrides.Set(*Variable, FMapForgeValueRef(double(Count)));
-				}
-			}
+			// Validate reports slots without a variable: their layout ignores the rolled count.
+			SetPortalSlotCount(Parent->MapType, Rule.PortalSlot, Count, Parent->VariableOverrides);
 
 			for (int32 I = 0; I < Count; ++I, ++SideIndex)
 			{
@@ -213,8 +385,10 @@ FMapForgeRolledWorld UMapForgeWorldAsset::Roll(int32 WorldSeed) const
 				FMapForgeRolledNode& Side = SideNodes.AddDefaulted_GetRef();
 				const FString ChoiceName = Chosen->Name.IsNone() ? GetNameSafe(Chosen->MapType) : Chosen->Name.ToString();
 				Side.Id = FName(*FString::Printf(TEXT("%s.%s%d"), *Entry.Node.ToString(), *ChoiceName, SideIndex));
+				Side.Name = FName(*ChoiceName);
 				Side.MapType = Chosen->MapType;
 				Side.VariableOverrides = Chosen->VariableOverrides;
+				WorldPrivate::ApplyChanges(Options.Variables, Progress.FindRef(Entry.Node), Side.MapType, Side.VariableOverrides, UsedVariables);
 				Side.Seed = MakeSideAreaSeed(WorldSeed, Entry.Node, SideIndex);
 				Side.Parent = Entry.Node;
 				Side.SideIndex = SideIndex;
@@ -234,6 +408,14 @@ FMapForgeRolledWorld UMapForgeWorldAsset::Roll(int32 WorldSeed) const
 				Up.ToPortal = ParentPortal;
 				Up.Policy = EMapForgeTravelPolicy::Solo;
 			}
+		}
+	}
+
+	for (const FMapForgeSessionVariable& Change : Options.Variables)
+	{
+		if (!UsedVariables.Contains(Change.Name))
+		{
+			UE_LOG(LogMapForge, Warning, TEXT("%s: no map has an exposed numeric variable '%s'; the session option does nothing."), *GetName(), *Change.Name.ToString());
 		}
 	}
 
@@ -260,7 +442,7 @@ void UMapForgeWorldAsset::Validate(TArray<FString>& OutErrors, TArray<FString>& 
 	}
 }
 
-void UMapForgeWorldAsset::Validate(TArray<FMapForgeWorldIssue>& OutIssues) const
+void UE::MapForge::WorldPrivate::ValidateNetwork(const FMapForgeWorldNetwork& Network, TArray<FMapForgeWorldIssue>& OutIssues)
 {
 	auto Add = [&OutIssues](EMapForgeSeverity Severity, FName Node, FName Portal, FString Message)
 	{
@@ -277,9 +459,9 @@ void UMapForgeWorldAsset::Validate(TArray<FMapForgeWorldIssue>& OutIssues) const
 	};
 
 	TSet<FName> Ids;
-	for (int32 I = 0; I < Nodes.Num(); ++I)
+	for (int32 I = 0; I < Network.Nodes.Num(); ++I)
 	{
-		const FMapForgeWorldNode& Node = Nodes[I];
+		const FMapForgeWorldNode& Node = Network.Nodes[I];
 		if (Node.Id.IsNone())
 		{
 			Add(EMapForgeSeverity::Error, NAME_None, NAME_None, FString::Printf(TEXT("Node %d has no id."), I));
@@ -301,14 +483,14 @@ void UMapForgeWorldAsset::Validate(TArray<FMapForgeWorldIssue>& OutIssues) const
 				*Node.MapType->GetName()));
 		}
 	}
-	if (!StartNode.IsNone() && !Ids.Contains(StartNode))
+	if (!Network.StartNode.IsNone() && !Ids.Contains(Network.StartNode))
 	{
-		Add(EMapForgeSeverity::Error, NAME_None, NAME_None, FString::Printf(TEXT("Start node '%s' does not exist."), *StartNode.ToString()));
+		Add(EMapForgeSeverity::Error, NAME_None, NAME_None, FString::Printf(TEXT("Start node '%s' does not exist."), *Network.StartNode.ToString()));
 	}
 
 	// Portal keys each node's layout has (None entry = its Map Type declares no slots, so keys cannot be checked).
 	TMap<FName, TArray<FName>> NodeKeys;
-	for (const FMapForgeWorldNode& Node : Nodes)
+	for (const FMapForgeWorldNode& Node : Network.Nodes)
 	{
 		if (!Node.Id.IsNone() && Node.MapType && Node.MapType->Graph && !NodeKeys.Contains(Node.Id))
 		{
@@ -341,10 +523,10 @@ void UMapForgeWorldAsset::Validate(TArray<FMapForgeWorldIssue>& OutIssues) const
 		else if (const TArray<FName>* Keys = NodeKeys.Find(Node); Keys && !Keys->Contains(Portal))
 		{
 			Add(EMapForgeSeverity::Error, Node, Portal, FString::Printf(TEXT("Portal '%s.%s': Map Type %s places no portal '%s' (it places: %s)."), *Node.ToString(),
-				*Portal.ToString(), *GetNameSafe(FindNode(Node) ? FindNode(Node)->MapType.Get() : nullptr), *Portal.ToString(), *JoinKeys(*Keys)));
+				*Portal.ToString(), *GetNameSafe(Network.FindNode(Node) ? Network.FindNode(Node)->MapType.Get() : nullptr), *Portal.ToString(), *JoinKeys(*Keys)));
 		}
 	};
-	for (const FMapForgeWorldLink& Link : Links)
+	for (const FMapForgeWorldLink& Link : Network.Links)
 	{
 		for (const FName Node : { Link.FromNode, Link.ToNode })
 		{
@@ -368,7 +550,7 @@ void UMapForgeWorldAsset::Validate(TArray<FMapForgeWorldIssue>& OutIssues) const
 	// Slots side-area rules own, per node (their keys depend on the rolled count).
 	TMap<FName, TSet<FName>> SideSlots;
 	TSet<FName> SeenRuleNodes;
-	for (const FMapForgeSideAreaRules& Entry : SideAreas)
+	for (const FMapForgeSideAreaRules& Entry : Network.SideAreas)
 	{
 		if (!Ids.Contains(Entry.Node))
 		{
@@ -381,7 +563,7 @@ void UMapForgeWorldAsset::Validate(TArray<FMapForgeWorldIssue>& OutIssues) const
 		{
 			Add(EMapForgeSeverity::Warning, Entry.Node, NAME_None, FString::Printf(TEXT("Node '%s' has more than one side-area entry; they roll as one list."), *Entry.Node.ToString()));
 		}
-		const FMapForgeWorldNode* Parent = FindNode(Entry.Node);
+		const FMapForgeWorldNode* Parent = Network.FindNode(Entry.Node);
 		TArray<FMapForgePortalSlotInfo> ParentSlots;
 		if (Parent && Parent->MapType)
 		{
@@ -466,7 +648,7 @@ void UMapForgeWorldAsset::Validate(TArray<FMapForgeWorldIssue>& OutIssues) const
 
 	// Portals of the layout nobody links (players would find a dead portal).
 	TArray<FMapForgePortalSlotInfo> Slots;
-	for (const FMapForgeWorldNode& Node : Nodes)
+	for (const FMapForgeWorldNode& Node : Network.Nodes)
 	{
 		const TArray<FName>* Keys = NodeKeys.Find(Node.Id);
 		if (!Keys)
@@ -506,7 +688,7 @@ void UMapForgeWorldAsset::Validate(TArray<FMapForgeWorldIssue>& OutIssues) const
 	}
 
 	// Reachability from the start node over authored links.
-	const FName Start = GetStartNode();
+	const FName Start = Network.StartNode;
 	if (!Start.IsNone() && Ids.Contains(Start))
 	{
 		TSet<FName> Reached = { Start };
@@ -514,7 +696,7 @@ void UMapForgeWorldAsset::Validate(TArray<FMapForgeWorldIssue>& OutIssues) const
 		while (!Open.IsEmpty())
 		{
 			const FName Current = Open.Pop();
-			for (const FMapForgeWorldLink& Link : Links)
+			for (const FMapForgeWorldLink& Link : Network.Links)
 			{
 				const FName Other = Link.FromNode == Current ? Link.ToNode : (Link.ToNode == Current ? Link.FromNode : NAME_None);
 				if (!Other.IsNone() && !Reached.Contains(Other))
@@ -524,11 +706,46 @@ void UMapForgeWorldAsset::Validate(TArray<FMapForgeWorldIssue>& OutIssues) const
 				}
 			}
 		}
-		for (const FMapForgeWorldNode& Node : Nodes)
+		for (const FMapForgeWorldNode& Node : Network.Nodes)
 		{
 			if (!Node.Id.IsNone() && !Reached.Contains(Node.Id))
 			{
 				Add(EMapForgeSeverity::Warning, Node.Id, NAME_None, FString::Printf(TEXT("Node '%s' is unreachable from the start node '%s'."), *Node.Id.ToString(), *Start.ToString()));
+			}
+		}
+	}
+}
+
+void UMapForgeWorldAsset::Validate(TArray<FMapForgeWorldIssue>& OutIssues) const
+{
+	const int32 First = OutIssues.Num();
+	if (NetworkRules)
+	{
+		NetworkRules->Validate(*this, OutIssues);
+	}
+	// Without rules there is only one network. With them, a few of the smallest and largest ones.
+	const int32 NumSeeds = NetworkRules ? 4 : 1;
+	for (const float Complexity : { 0.f, 1.f })
+	{
+		for (int32 Seed = 0; Seed < NumSeeds; ++Seed)
+		{
+			FMapForgeSessionOptions Options;
+			Options.Complexity = Complexity;
+			TArray<FMapForgeWorldIssue> Found;
+			UE::MapForge::WorldPrivate::ValidateNetwork(MakeNetwork(Seed, Options), Found);
+			bool bError = false;
+			for (FMapForgeWorldIssue& Issue : Found)
+			{
+				bError |= Issue.Severity == EMapForgeSeverity::Error;
+				if (!MakeArrayView(OutIssues).RightChop(First).ContainsByPredicate([&Issue](const FMapForgeWorldIssue& I) { return I.Message == Issue.Message; }))
+				{
+					OutIssues.Add(MoveTemp(Issue));
+				}
+			}
+			// The others would mostly repeat it with other names.
+			if (bError || !NetworkRules)
+			{
+				return;
 			}
 		}
 	}

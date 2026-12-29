@@ -107,7 +107,7 @@ void UMapForgeRealizer_Cliffs::Prepare(FMapForgePrepareContext& Ctx)
 	const uint32 Seed = Realize::MakeSeed(Layout, TEXT("Cliffs"));
 	auto Jitter = [&](int32 A, int32 B, uint32 Channel, double Amount) { return (Realize::Hash01(Seed, A, B, Channel) * 2.0 - 1.0) * Amount; };
 
-	// --- Plateau risers --------------------------------------------------------------------------------------------
+	// Plateau risers
 	if (PlateauSet && Layout.Header.Bounds.bIsValid)
 	{
 		const double MinSlope = FMath::Tan(FMath::DegreesToRadians(double(MinSlopeDegrees)));
@@ -165,7 +165,7 @@ void UMapForgeRealizer_Cliffs::Prepare(FMapForgePrepareContext& Ctx)
 	}
 	const int32 NumRiserPieces = Pieces.Num();
 
-	// --- Rim along the boundary ------------------------------------------------------------------------------------
+	// Rim along the boundary
 	if (bRim && RimSet && Outline.Num() >= 3)
 	{
 		const bool bCounterClockwise = Geometry::SignedArea(Outline) > 0.0;

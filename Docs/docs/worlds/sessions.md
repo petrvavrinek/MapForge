@@ -33,6 +33,43 @@ if (MapForge->StartSession(WorldAsset, WorldSeed))
 
 `EndSession()` unloads every instance and forgets the state.
 
+## Session options
+
+`StartSessionWithOptions(World, Seed, Options)` changes the world for one session without editing the asset. `FMapForgeSessionOptions::Variables` is a list of changes to numeric [graph variables](../graph/variables-and-subgraphs.md), for example a higher area level or more camps:
+
+| Field         | Default | Description                                                                                                             |
+| ------------- | ------- | ----------------------------------------------------------------------------------------------------------------------- |
+| **Name**      |         | An exposed Bool, Int or Float variable. Maps whose graph has none with this name are left alone.                        |
+| **Operation** | Set     | **Set** replaces the value the map would have. **Add** adds to it (graph default, then Map Type override, then node's). |
+| **Value**     | 0       | The value for every map, or for the first maps if there is an end value.                                                |
+| **End Value** | off     | The value for the maps farthest from the start. The value changes evenly in between.                                    |
+
+The distance is counted in links from the start map. Links with conditions do not count, since they are often shortcuts. A side area has the distance of its parent. Options never change [persistent maps](#going-on-to-the-next-world), and they do not change seeds. They are part of the session save.
+
+A name that no map has is logged as a warning.
+
+`FMapForgeSessionOptions::Complexity` (0 to 1) sets how large the [network rules](world-asset.md#network-rules) of the world make it. Worlds without such rules ignore it.
+
+## Going on to the next world
+
+`StartNextSession(World, Seed, Options, OutReason)` replaces the world **around** the players, with no loading screen. It is for games that return to one place between worlds, such as a town or a camp.
+
+Turn on **Persistent** on the nodes that stay. A persistent node is kept if the next world also has a persistent node with the same id, Map Type and variable overrides. The next world can be the same asset with another seed, or another asset.
+
+| Map                                      | What happens                                                                                          |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Kept                                     | Same seed, session state and explored parts. A loaded instance stays loaded, with everything in it.   |
+| Side areas of a kept map                 | As many and of the same kinds as before, since their portals stay. The maps themselves are new.       |
+| Everything else, also with a familiar id | Unloaded; state and explored parts are forgotten. The new map starts clean, with a seed from **Seed**. |
+
+The portals of kept maps lead into the new world at once, and `OnNextSessionStarted` fires.
+
+It returns false with a reason, and changes nothing, if:
+
+- a player is in a map that would not be kept, or is travelling,
+- a [ready check](travel-and-portals.md) is running,
+- the world has validation errors, or no session is running.
+
 ## Instances and slots
 
 Each node of the rolled world gets at most one instance, **shared by every player who enters**. Instances live in **slots**: grid positions in the same UE world, far apart (20 km by default). Several maps can be alive at once without level streaming.
@@ -68,8 +105,8 @@ Anchor handlers receive their anchor's state in the [anchor context](../extendin
 
 Maps are never saved: they are regenerated from their seeds. A session save holds only what cannot be regenerated:
 
-- the world asset and world seed,
-- every node's state overlay (element state, flags, added things), with its Map Type, seed and last layout hash,
+- the world asset, world seed and [session options](#session-options),
+- every node's state overlay (element state, flags, added things), with its Map Type, seed and last layout hash. Persistent maps get their saved seed back, since they can be older than the world around them,
 - every player's node, and the pawn's location and yaw relative to the map's instance actor. A player that was travelling resumes at its destination's player starts,
 - the [explored parts](minimap.md#saving) of the maps, if the minimap is on.
 
@@ -96,6 +133,8 @@ To keep the session inside your own save game, use the plain struct instead: `Ex
 **Your state structs** are saved with their struct type inside `FInstancedStruct`. `SaveSessionToSlot` saves every property. If your own save archive filters on `SaveGame` (`ArIsSaveGame`), mark your state struct's fields `SaveGame`.
 
 `MapForge.Save [Slot]` and `MapForge.Load [Slot]` do the same from the console.
+
+Saves made before session options existed load with none.
 
 ## Useful queries
 

@@ -4,6 +4,7 @@
 #include "GameplayTagContainer.h"
 #include "StructUtils/InstancedStruct.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "UObject/ObjectKey.h"
 #include "World/MapForgeInstanceState.h"
 #include "World/MapForgeNetTypes.h"
 #include "World/MapForgeSessionSave.h"
@@ -164,11 +165,25 @@ public:
 
 	static UMapForgeSubsystem* Get(const UObject* WorldContext);
 
-	// --- Session ------------------------------------------------------------------------------------------------------
+	// Session
 
 	/** Rolls the world and starts a session (server / standalone). Ends a running one first. */
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "MapForge|Session")
 	bool StartSession(UMapForgeWorldAsset* WorldAsset, int32 WorldSeed);
+
+	/** StartSession, with changes to the world. */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "MapForge|Session")
+	bool StartSessionWithOptions(UMapForgeWorldAsset* WorldAsset, int32 WorldSeed, const FMapForgeSessionOptions& Options);
+
+	/**
+	 * Replaces the world around the players (server / standalone).
+	 * Persistent nodes that both worlds have, with the same id, Map Type and variables, keep their seed and state, and their instance when it is loaded.
+	 * Every other map is unloaded and its state forgotten.
+	 * Players stay where they are, so every player must be in a map that is kept, and nobody may be travelling.
+	 * Returns false with a reason, and changes nothing, when that is not so or the world has errors.
+	 */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "MapForge|Session")
+	bool StartNextSession(UMapForgeWorldAsset* WorldAsset, int32 WorldSeed, const FMapForgeSessionOptions& Options, FString& OutReason);
 
 	/** Unloads every instance and forgets the state. */
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "MapForge|Session")
@@ -179,12 +194,13 @@ public:
 
 	UMapForgeWorldAsset* GetWorldAsset() const { return WorldAsset; }
 	const FMapForgeRolledWorld& GetRolledWorld() const { return Rolled; }
+	const FMapForgeSessionOptions& GetSessionOptions() const { return SessionOptions; }
 
 	/** Sends every player to the start node (their PlayerStart anchors). Called after StartSession by the starter. */
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "MapForge|Session")
 	void SendAllPlayersToStart();
 
-	// --- Instances ----------------------------------------------------------------------------------------------------
+	// Instances
 
 	/**
 	 * Makes sure the node's instance is realized: Active/Dormant instances answer at once, others get a slot and are generated (worker thread) and realized
@@ -220,7 +236,7 @@ public:
 	/** The node whose instance this instance actor is, or None. */
 	FName FindNodeOfInstance(const AMapForgeInstance* Instance) const;
 
-	// --- Players ------------------------------------------------------------------------------------------------------
+	// Players
 
 	/** Moves the player's membership to WorldNode (None = no instance). Drives Active/Dormant. */
 	void SetPlayerInstance(APlayerController* Player, FName WorldNode);
@@ -238,7 +254,7 @@ public:
 	/** Creates the travel component on a player controller if it has none. */
 	UMapForgeTravelComponent* EnsureTravelComponent(APlayerController* Player);
 
-	// --- Portals and travel -------------------------------------------------------------------------------------------
+	// Portals and travel
 
 	/** Where a portal of a node leads, or null (sealed). */
 	const FMapForgeRolledLink* FindLink(FName FromNode, FName FromPortal) const;
@@ -293,7 +309,7 @@ public:
 	/** Pre-warming of the Map Type was requested and every round finished loading. */
 	bool IsPrewarmComplete(const UMapForgeMapType* MapType) const;
 
-	// --- Networking ---------------------------------------------------------------------------------------------------
+	// Networking
 
 	/** What a client needs to generate the node's instance itself (server). */
 	FMapForgeInstanceNetInfo MakeNetInfo(FName WorldNode) const;
@@ -337,7 +353,7 @@ public:
 	FName GetLocalPlayerNode() const { return LocalCurrentNode; }
 	FName GetLocalDestinationNode() const { return LocalDestinationNode; }
 
-	// --- State overlay ------------------------------------------------------------------------------------------------
+	// State overlay
 
 	const FMapForgeInstanceState* GetInstanceState(FName WorldNode) const;
 
@@ -353,7 +369,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "MapForge|State")
 	bool HasFlag(FName WorldNode, FName Flag) const;
 
-	// --- Saving -------------------------------------------------------------------------------------------------------
+	// Saving
 
 	/**
 	 * Writes the running session into OutSave: world, seed, every node's state overlay and where each player is.
@@ -391,7 +407,7 @@ public:
 	/** True if the node's first generation after loading a save differed from the saved layout (the graph changed). */
 	bool DidLayoutChangeSinceSave(FName WorldNode) const;
 
-	// --- Anchor handlers ----------------------------------------------------------------------------------------------
+	// Anchor handlers
 
 	/** Handler (implementing MapForgeAnchorHandler) for Tag and its children. Map Type handler sets take precedence. */
 	UFUNCTION(BlueprintCallable, Category = "MapForge|Anchor")
@@ -403,7 +419,7 @@ public:
 	/** The Map Type's handler set first, then registered handlers; the most specific tag wins within each. */
 	UObject* FindAnchorHandler(const UMapForgeMapType* MapType, const FGameplayTag& Tag) const;
 
-	// --- Events -------------------------------------------------------------------------------------------------------
+	// Events
 
 	DECLARE_MULTICAST_DELEGATE_TwoParams(FOnInstanceLayoutReady, FName /*WorldNode*/, const FMapLayout& /*Layout*/);
 	FOnInstanceLayoutReady OnInstanceLayoutReady;
@@ -424,11 +440,18 @@ public:
 	DECLARE_MULTICAST_DELEGATE_OneParam(FOnSessionImported, const FMapForgeSessionSave& /*Save*/);
 	FOnSessionImported OnSessionImported;
 
+	/** After StartNextSession replaced the world. */
+	DECLARE_MULTICAST_DELEGATE(FOnNextSessionStarted);
+	FOnNextSessionStarted OnNextSessionStarted;
+
 private:
 	FMapForgeInstanceRecord* FindRecord(FName WorldNode);
 	const FMapForgeInstanceRecord* FindRecord(FName WorldNode) const;
 
 	bool IsLive(const FMapForgeInstanceRecord& Record) const;
+
+	/** Logs the problems of the world. False if it has errors. */
+	bool CheckWorld(const UMapForgeWorldAsset& World) const;
 
 	/** Lowest free slot; unloads the least recently used Dormant instance when the cap is reached. INDEX_NONE if full. */
 	int32 AllocateSlot(FName ForNode);
@@ -439,6 +462,9 @@ private:
 	void OnRealized(AMapForgeInstance* Instance);
 	void FailRecord(FMapForgeInstanceRecord& Record);
 	void Unload(FMapForgeInstanceRecord& Record);
+
+	/** Portals of every live instance. */
+	void ForEachPortal(TFunctionRef<void(AMapForgePortal&)> Visit) const;
 
 	/** Active <-> Dormant from the member and traveller counts. */
 	void UpdateLifecycle(FMapForgeInstanceRecord& Record);
@@ -480,6 +506,7 @@ private:
 	TObjectPtr<UMapForgeWorldAsset> WorldAsset;
 
 	FMapForgeRolledWorld Rolled;
+	FMapForgeSessionOptions SessionOptions;
 
 	/** One per rolled node, in rolled order. */
 	UPROPERTY(Transient)

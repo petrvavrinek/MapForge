@@ -21,7 +21,6 @@ namespace UE::MapForge::PointNodes
 	}
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Jitter Points
 
 void UMapForgeNode_JitterPoints::DeclarePins(FMapForgePinDeclarations& Pins) const
@@ -63,7 +62,6 @@ EMapForgeNodeResult UMapForgeNode_JitterPoints::Execute(FMapForgeNodeContext& Ct
 	return EMapForgeNodeResult::Success;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Filter Points
 
 void UMapForgeNode_FilterPoints::DeclarePins(FMapForgePinDeclarations& Pins) const
@@ -142,7 +140,6 @@ EMapForgeNodeResult UMapForgeNode_FilterPoints::Execute(FMapForgeNodeContext& Ct
 	return EMapForgeNodeResult::Success;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Select N
 
 void UMapForgeNode_SelectN::DeclarePins(FMapForgePinDeclarations& Pins) const

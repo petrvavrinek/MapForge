@@ -91,7 +91,6 @@ namespace UE::MapForge::MaskNodes
 	}
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Distance To
 
 void UMapForgeNode_DistanceTo::DeclarePins(FMapForgePinDeclarations& Pins) const
@@ -137,7 +136,6 @@ EMapForgeNodeResult UMapForgeNode_DistanceTo::Execute(FMapForgeNodeContext& Ctx)
 	return EMapForgeNodeResult::Success;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Slope
 
 void UMapForgeNode_SlopeMask::DeclarePins(FMapForgePinDeclarations& Pins) const
@@ -179,7 +177,6 @@ EMapForgeNodeResult UMapForgeNode_SlopeMask::Execute(FMapForgeNodeContext& Ctx) 
 	return EMapForgeNodeResult::Success;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Noise Mask
 
 void UMapForgeNode_NoiseMask::DeclarePins(FMapForgePinDeclarations& Pins) const
@@ -222,7 +219,6 @@ EMapForgeNodeResult UMapForgeNode_NoiseMask::Execute(FMapForgeNodeContext& Ctx) 
 	return EMapForgeNodeResult::Success;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Combine Masks
 
 void UMapForgeNode_CombineMasks::DeclarePins(FMapForgePinDeclarations& Pins) const
@@ -279,7 +275,6 @@ EMapForgeNodeResult UMapForgeNode_CombineMasks::Execute(FMapForgeNodeContext& Ct
 	return EMapForgeNodeResult::Success;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Exclusion Mask
 
 void UMapForgeNode_ExclusionMask::DeclarePins(FMapForgePinDeclarations& Pins) const

@@ -213,7 +213,6 @@ namespace UE::MapForge::CaveNodes
 	}
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Cave Chambers
 
 UMapForgeNode_CaveChambers::UMapForgeNode_CaveChambers()
@@ -262,7 +261,7 @@ EMapForgeNodeResult UMapForgeNode_CaveChambers::Execute(FMapForgeNodeContext& Ct
 	const TArray<float> EdgeDist = EdgeDistance(*Domain, Grid);
 	auto EdgeDistAt = [&](const FVector2D& P) { return double(EdgeDist[Grid.Index(Grid.NearestCell(P).X, Grid.NearestCell(P).Y)]); };
 
-	// --- Balls: a core per chamber plus lobes around it ------------------------------------------------------------------
+	// Balls: a core per chamber plus lobes around it
 	struct FBall
 	{
 		FVector2D Center;
@@ -303,7 +302,7 @@ EMapForgeNodeResult UMapForgeNode_CaveChambers::Execute(FMapForgeNodeContext& Ct
 		return EMapForgeNodeResult::Fail;
 	}
 
-	// --- Metaball field (Wyvill kernel, compact support) -------------------------------------------------------------
+	// Metaball field (Wyvill kernel, compact support)
 	constexpr double Influence = 1.6;
 	const double Threshold = FMath::Pow(1.0 - 1.0 / (Influence * Influence), 3.0); // Field of one ball at its radius.
 	TArray<float> Field;
@@ -349,7 +348,7 @@ EMapForgeNodeResult UMapForgeNode_CaveChambers::Execute(FMapForgeNodeContext& Ct
 		}
 	});
 
-	// --- Cellular smoothing: majority of the 3 x 3 neighbourhood (outside the grid counts as rock) --------------------
+	// Cellular smoothing: majority of the 3 x 3 neighbourhood (outside the grid counts as rock)
 	for (int32 Pass = 0; Pass < Passes; ++Pass)
 	{
 		TArray<uint8> Next;
@@ -373,7 +372,7 @@ EMapForgeNodeResult UMapForgeNode_CaveChambers::Execute(FMapForgeNodeContext& Ct
 		Open = MoveTemp(Next);
 	}
 
-	// --- Keep only floor connected to a chamber centre (detached specks become rock) ---------------------------------
+	// Keep only floor connected to a chamber centre (detached specks become rock)
 	TArray<int32> Labels;
 	TArray<int32> Sizes;
 	LabelComponents(Grid, Open, Labels, Sizes);
@@ -401,7 +400,7 @@ EMapForgeNodeResult UMapForgeNode_CaveChambers::Execute(FMapForgeNodeContext& Ct
 		}
 	}
 
-	// --- Signed distance, smoothed, with a guaranteed rock frame --------------------------------------------------------
+	// Signed distance, smoothed, with a guaranteed rock frame
 	TArray<float> Sdf = SignedDistance(Grid, Open);
 	Blur3(Sdf, Grid);
 	const float Frame = float(Margin * 0.5);
@@ -418,7 +417,7 @@ EMapForgeNodeResult UMapForgeNode_CaveChambers::Execute(FMapForgeNodeContext& Ct
 	TSharedRef<FMapForgeMaskData> OutMask = MakeShared<FMapForgeMaskData>();
 	OutMask->Mask = OutDomain->WallSDF;
 
-	// --- Regions: the Voronoi cell of every chamber ---------------------------------------------------------------------
+	// Regions: the Voronoi cell of every chamber
 	TSharedRef<FMapForgeRegionsData> OutRegions = MakeShared<FMapForgeRegionsData>();
 	TArray<TArray<FVector2D>> Cells;
 	Geometry::ComputeVoronoiCells(Centers, Domain->Bounds, Cells);
@@ -455,7 +454,6 @@ EMapForgeNodeResult UMapForgeNode_CaveChambers::Execute(FMapForgeNodeContext& Ct
 	return EMapForgeNodeResult::Success;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Tunnels
 
 UMapForgeNode_Tunnels::UMapForgeNode_Tunnels()
@@ -510,7 +508,7 @@ EMapForgeNodeResult UMapForgeNode_Tunnels::Execute(FMapForgeNodeContext& Ctx) co
 	const FMapForgeGrid SdfGrid = FMapForgeGrid::FromMask(Sdf);
 	const TArray<float> SdfEdgeDist = EdgeDistance(*Domain, SdfGrid);
 
-	// --- Routing cost: open floor 1, rock 1 + RockCost + wander noise, the edge band blocked --------------------------
+	// Routing cost: open floor 1, rock 1 + RockCost + wander noise, the edge band blocked
 	const FMapForgeGrid Grid = FMapForgeGrid::FromBounds(Domain->Bounds, RouteCell);
 	if (int64(Grid.SizeX) * Grid.SizeY > MaxGridSamples)
 	{
@@ -616,7 +614,7 @@ EMapForgeNodeResult UMapForgeNode_Tunnels::Execute(FMapForgeNodeContext& Ctx) co
 		return true;
 	};
 
-	// --- Tunnels along the graph edges ----------------------------------------------------------------------------------
+	// Tunnels along the graph edges
 	int32 NumEdgeTunnels = 0;
 	for (int32 E = 0; E < Graph->Edges.Num(); ++E)
 	{
@@ -636,7 +634,7 @@ EMapForgeNodeResult UMapForgeNode_Tunnels::Execute(FMapForgeNodeContext& Ctx) co
 		++NumEdgeTunnels;
 	}
 
-	// --- Pockets: connect cut-off floor (or fill it when it is tiny) ----------------------------------------------------
+	// Pockets: connect cut-off floor (or fill it when it is tiny)
 	int32 NumPocketTunnels = 0;
 	int32 NumFilled = 0;
 	const double SampleArea = SdfGrid.CellSize * SdfGrid.CellSize;
@@ -723,7 +721,6 @@ EMapForgeNodeResult UMapForgeNode_Tunnels::Execute(FMapForgeNodeContext& Ctx) co
 	return EMapForgeNodeResult::Success;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Cave Light Anchors
 
 UMapForgeNode_CaveLightAnchors::UMapForgeNode_CaveLightAnchors()

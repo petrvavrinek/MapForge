@@ -5,7 +5,6 @@
 #include "Util/MapForgeGeometry.h"
 #include "Util/MapForgeNodeUtil.h"
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Scatter Anchors
 
 UMapForgeNode_ScatterAnchors::UMapForgeNode_ScatterAnchors()
@@ -163,11 +162,11 @@ EMapForgeNodeResult UMapForgeNode_ScatterAnchors::Execute(FMapForgeNodeContext& 
 	{
 		Ctx.Warning(FString::Printf(TEXT("Placed %d of %d %s anchors."), Out->Anchors.Num(), Wanted, *Tag.ToString()));
 	}
+	PostScatter(Ctx, *Out);
 	Ctx.SetOutput(TEXT("Anchors"), Out);
 	return EMapForgeNodeResult::Success;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // POI Anchors
 
 void UMapForgeNode_POIAnchors::DeclarePins(FMapForgePinDeclarations& Pins) const
@@ -217,7 +216,6 @@ EMapForgeNodeResult UMapForgeNode_POIAnchors::Execute(FMapForgeNodeContext& Ctx)
 	return EMapForgeNodeResult::Success;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Player Start / Portal Arrival
 
 void UMapForgeNode_PlayerStart::DeclarePins(FMapForgePinDeclarations& Pins) const

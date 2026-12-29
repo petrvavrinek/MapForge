@@ -6,6 +6,8 @@
 
 #include "MapForgeNodes_Anchors.generated.h"
 
+struct FMapForgeAnchorsData;
+
 /**
  * Scatters tagged anchors (e.g. enemy camps) by count or density, away from portals, the entry, POIs and paths, preferring some regions.
  * Area level comes from the region under the anchor.
@@ -78,6 +80,13 @@ public:
 
 	virtual void DeclarePins(FMapForgePinDeclarations& Pins) const override;
 	virtual EMapForgeNodeResult Execute(FMapForgeNodeContext& Ctx) const override;
+
+protected:
+	/**
+	 * Subclasses can add to or change the scattered anchors before they are output, e.g. companion anchors beside each one.
+	 * Use Ctx's random stream and ids (with a salt of your own) so the result stays deterministic.
+	 */
+	virtual void PostScatter(FMapForgeNodeContext& Ctx, FMapForgeAnchorsData& Anchors) const {}
 };
 
 /** Places the anchors declared in the POI rules relative to each POI and links them to it. */

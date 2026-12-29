@@ -286,7 +286,6 @@ bool FMapForgeForestExampleAssetTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Unit tests
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMapForgeAStarTest, "MapForge.Util.AStar", UE::MapForge::ForestTests::TestFlags)
@@ -803,6 +802,68 @@ bool FMapForgeGroundAndClearanceTest::RunTest(const FString& Parameters)
 }
 
 /** With Beside Road, roads pass every POI outside its footprint, a path still leads up to each POI, and the road network stays in one piece. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMapForgeInnerPortalsTest, "MapForge.Layout.Forest.InnerPortals", UE::MapForge::ForestTests::TestFlags)
+bool FMapForgeInnerPortalsTest::RunTest(const FString& Parameters)
+{
+	using namespace UE::MapForge;
+	using namespace UE::MapForge::ForestTests;
+
+	TStrongObjectPtr<UMapForgeGraph> Graph;
+	CompileForest(*this, Graph);
+	UMapForgeNode_PlacePortals* Place = Graph ? Cast<UMapForgeNode_PlacePortals>(Graph->FindNodeByName(TEXT("Portals"))) : nullptr;
+	UMapForgeNode_Connect* Connect = Graph ? Cast<UMapForgeNode_Connect>(Graph->FindNodeByName(TEXT("Connect"))) : nullptr;
+	UMapForgeNode_RoutePaths* Route = Graph ? Cast<UMapForgeNode_RoutePaths>(Graph->FindNodeByName(TEXT("Route"))) : nullptr;
+	if (!TestTrue(TEXT("Forest graph has the Portals, Connect and Route nodes"), Place && Connect && Route)
+		|| !TestTrue(TEXT("Portals read the regions"), Graph->AddLink(TEXT("Voronoi"), TEXT("Regions"), TEXT("Portals"), TEXT("Regions"))))
+	{
+		return false;
+	}
+	for (FMapForgePortalSlot& Slot : Place->Slots)
+	{
+		Slot.Placement = EMapForgePortalPlacement::Region;
+		Slot.bFarFromOthers = false;
+	}
+	Place->Candidates = 128;
+	Place->BoundaryInset = 3000.f;
+	Connect->bPortalsEndRoutes = true;
+	Route->PortalClearance = 1500.f;
+
+	TArray<FMapForgeDiagnostic> Diagnostics;
+	const TSharedPtr<const FMapForgeCompiledGraph> Compiled = Graph->Compile(Diagnostics);
+	int32 Portals = 0, NearEdge = 0, OnRoute = 0;
+	for (int32 Seed = 1; Seed <= 8; ++Seed)
+	{
+		const FMapForgeGenerateResult Result = RunForest(Compiled, Seed, true, 100000.0);
+		if (!TestTrue(FString::Printf(TEXT("Seed %d generates"), Seed), Result.IsSuccess()))
+		{
+			continue;
+		}
+		for (const FMapPortal& Portal : Result.Layout.Portals)
+		{
+			const FVector2D Position = NodeUtil::Pos2D(Portal.Transform);
+			++Portals;
+			NearEdge += Geometry::DistanceToPolyline(Result.Layout.Header.Boundary, Position, /*bClosed*/ true) < Place->BoundaryInset - 1.0 ? 1 : 0;
+			int32 Ends = 0;
+			for (const FMapPath& Path : Result.Layout.Paths)
+			{
+				if (Path.Type.MatchesTag(MapForgeTags::Path_River) || Path.Type.MatchesTag(MapForgeTags::Path_Lake))
+				{
+					continue;
+				}
+				TArray<FVector2D> Line;
+				for (const FMapPathPoint& Point : Path.Points) { Line.Add(Point.Pos); }
+				Ends += Geometry::DistanceToPolyline(Line, Position) < 400.0 ? 1 : 0;
+			}
+			OnRoute += Ends != 1 ? 1 : 0;
+		}
+	}
+	AddInfo(FString::Printf(TEXT("%d portals, %d too close to the boundary, %d without exactly one road"), Portals, NearEdge, OnRoute));
+	TestTrue(TEXT("Maps have portals"), Portals > 0);
+	TestEqual(TEXT("Region placement keeps the boundary inset"), NearEdge, 0);
+	TestEqual(TEXT("One road ends at each portal and none passes it"), OnRoute, 0);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMapForgeBesideRoadTest, "MapForge.Layout.Forest.BesideRoad", UE::MapForge::ForestTests::TestFlags)
 bool FMapForgeBesideRoadTest::RunTest(const FString& Parameters)
 {

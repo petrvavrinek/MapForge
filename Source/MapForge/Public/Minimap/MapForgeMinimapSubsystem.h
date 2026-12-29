@@ -95,6 +95,16 @@ public:
 	bool IsExplored(const FVector& WorldLocation) const;
 
 	/**
+	 * While paused, the player uncovers nothing and sees nothing now; what was explored stays shown.
+	 * For a player who only watches, such as a dead one. Applies to this machine and is not saved.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "MapForge|Minimap")
+	void SetExplorationPaused(bool bPaused) { bExplorationPaused = bPaused; }
+
+	UFUNCTION(BlueprintPure, Category = "MapForge|Minimap")
+	bool IsExplorationPaused() const { return bExplorationPaused; }
+
+	/**
 	 * What the player may see on the shown map: its explored portals, POIs and anchors (also those of prefabs), and actors with a marker component.
 	 * Most anchors mean nothing to a player, so show only the tags you have a symbol for.
 	 */
@@ -123,13 +133,16 @@ public:
 	void RegisterMarker(UMapForgeMinimapMarkerComponent& Marker);
 	void UnregisterMarker(UMapForgeMinimapMarkerComponent& Marker);
 
-	// --- Saving (called by UMapForgeSubsystem) ------------------------------------------------------------------------
+	// Saving (called by UMapForgeSubsystem)
 
 	void ExportExploration(TArray<FMapForgeSavedExploration>& Out) const;
 	void ImportExploration(const TArray<FMapForgeSavedExploration>& Saved);
 
 	/** Forgets everything explored. */
 	void ResetExploration();
+
+	/** Forgets everything explored except in these world nodes. */
+	void KeepExploration(TConstArrayView<FName> WorldNodes);
 
 private:
 	/** The realized map the player is in, or null. */
@@ -177,4 +190,6 @@ private:
 
 	/** Every other map of the session that was visited. */
 	TMap<FName, FMapForgeSavedExploration> Explorations;
+
+	bool bExplorationPaused = false;
 };

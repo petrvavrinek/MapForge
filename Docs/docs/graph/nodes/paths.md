@@ -18,20 +18,21 @@ Routes every Graph edge with A* over a cost field (slope, cost masks, region cos
 **Inputs:** `Graph` (Graph), `Domain` (Domain), `HeightField` (HeightField), `Regions` (Regions, optional), `CostMasks` (Mask, optional)  
 **Outputs:** `Paths` (Paths), `CostMask` (Mask)
 
-| Setting         | Type                | Default | Description                                                                                                     |
-| --------------- | ------------------- | ------- | --------------------------------------------------------------------------------------------------------------- |
-| Cell Size       | float               | 400     | Routing grid spacing, cm.                                                                                       |
-| Base Cost       | float               | 4       | Cost of a flat, unremarkable cell.                                                                              |
-| Slope Weight    | float               | 40      | Cost added per unit slope (rise / run). Needs the HeightField input.                                            |
-| Max Slope       | float               | 0.9     | Cells steeper than this (rise / run) are impassable.                                                            |
-| Boundary Margin | float               | 2000    | Cells closer than this to the organic boundary cost BoundaryCost extra, cm. Outside the boundary is impassable. |
-| Boundary Cost   | float               | 12      |                                                                                                                 |
-| Region Costs    | array of RegionCost |         |                                                                                                                 |
-| Mask Costs      | array of MaskCost   |         |                                                                                                                 |
-| Reuse Factor    | float               | 0.3     | Cells used by an earlier route cost this fraction (min 1): routes merge into shared segments.                   |
-| Share Segments  | bool                | true    | Emit stretches already covered by an earlier route only once.                                                   |
-| Widths          | array of PathWidth  |         |                                                                                                                 |
-| Default Width   | float               | 400     | Width of edge types missing from Widths, cm.                                                                    |
+| Setting          | Type                | Default | Description                                                                                                     |
+| ---------------- | ------------------- | ------- | --------------------------------------------------------------------------------------------------------------- |
+| Cell Size        | float               | 400     | Routing grid spacing, cm.                                                                                       |
+| Base Cost        | float               | 4       | Cost of a flat, unremarkable cell.                                                                              |
+| Slope Weight     | float               | 40      | Cost added per unit slope (rise / run). Needs the HeightField input.                                            |
+| Max Slope        | float               | 0.9     | Cells steeper than this (rise / run) are impassable.                                                            |
+| Boundary Margin  | float               | 2000    | Cells closer than this to the organic boundary cost BoundaryCost extra, cm. Outside the boundary is impassable. |
+| Boundary Cost    | float               | 12      |                                                                                                                 |
+| Region Costs     | array of RegionCost |         |                                                                                                                 |
+| Mask Costs       | array of MaskCost   |         |                                                                                                                 |
+| Portal Clearance | float               | 0       | Routes that do not end at a portal keep this distance from it unless there is no other way, cm (0 = off).       |
+| Reuse Factor     | float               | 0.3     | Cells used by an earlier route cost this fraction (min 1): routes merge into shared segments.                   |
+| Share Segments   | bool                | true    | Emit stretches already covered by an earlier route only once.                                                   |
+| Widths           | array of PathWidth  |         |                                                                                                                 |
+| Default Width    | float               | 400     | Width of edge types missing from Widths, cm.                                                                    |
 
 ### Region Cost
 

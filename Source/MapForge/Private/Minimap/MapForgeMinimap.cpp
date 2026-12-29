@@ -64,7 +64,6 @@ namespace UE::MapForge::MinimapPrivate
 	}
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Image
 
 FMapForgeMinimapImage FMapForgeMinimapImage::Build(const FMapLayout& Layout, const double CellSize, const int32 MaxSize)
@@ -149,7 +148,6 @@ bool FMapForgeMinimapImage::IsFloor(const FVector2D& LocalPosition) const
 	return Grid.Contains(X, Y) && Pixels[Grid.Index(X, Y)].R >= 128;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Ground
 
 FMapForgeMinimapGround FMapForgeMinimapGround::Build(const FMapLayout& Layout, const TConstArrayView<FMapForgeThemeMinimapColor> Colors, const double CellSize, const int32 MaxSize)
@@ -187,7 +185,6 @@ FMapForgeMinimapGround FMapForgeMinimapGround::Build(const FMapLayout& Layout, c
 	return Ground;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Fog
 
 void FMapForgeMinimapFog::Init(const FMapForgeGrid& InGrid)
